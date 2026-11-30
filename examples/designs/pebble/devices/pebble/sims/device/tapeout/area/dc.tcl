@@ -50,6 +50,36 @@ set sram_designs [get_designs -quiet chipyard_sram_*]
 if {[sizeof_collection $sram_designs] > 0} {
   set_dont_touch $sram_designs
 }
+# Each clocked design instanced more than once is compiled once, inner designs
+# first, and kept as is in every instance; DC would otherwise uniquify and
+# optimize every copy. Its ports take the SDC's boundary budget, and the top
+# compile keeps boundaries anyway. Its worst path is the block's timing.
+set repeated [list]
+foreach_in_collection design [get_designs] {
+  set name [get_object_name $design]
+  if {$name eq $top || [string match "chipyard_sram_*" $name]} { continue }
+  set cells [get_cells -hierarchical -quiet -filter "ref_name == $name"]
+  if {[sizeof_collection $cells] < 2} { continue }
+  set depth 0
+  foreach_in_collection cell $cells {
+    set depth [expr {max($depth, [llength [split [get_object_name $cell] /]])}]
+  }
+  lappend repeated [list $depth $name]
+}
+file mkdir [file join $report_dir blocks]
+foreach entry [lsort -integer -decreasing -index 0 $repeated] {
+  set name [lindex $entry 1]
+  current_design $name
+  if {[sizeof_collection [get_ports -quiet {clock clk_i}]] != 1} { continue }
+  if {![link]} { error "$name has unresolved references" }
+  source [file normalize $RUN_SDC]
+  set_load 2.0 [all_outputs]
+  compile_ultra -area_high_effort_script -no_autoungroup -no_boundary_optimization
+  report_timing -delay max -max_paths 1 > [file join $report_dir blocks ${name}.timing.rpt]
+  set_dont_touch [get_designs $name]
+}
+current_design $top
+if {![link]} { error "$top has unresolved references" }
 source [file normalize $RUN_SDC]
 if {[sizeof_collection [all_clocks]] == 0} {
   error "SDC created no clocks"

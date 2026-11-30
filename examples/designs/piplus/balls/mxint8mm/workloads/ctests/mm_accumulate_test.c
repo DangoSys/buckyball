@@ -61,7 +61,9 @@ int main(void) {
 
   for (int i = 0; i < M * N; ++i)
     c[i] = old(i / N, i % N);
+  bb_power_window(1);
   bb_thread_run(run, 0);
+  bb_power_window(0);
 
   for (int m = 0; m < M; ++m)
     for (int n = 0; n < N; ++n) {

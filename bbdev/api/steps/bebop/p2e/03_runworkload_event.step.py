@@ -4,13 +4,12 @@ bebop p2e runworkload event handler
 Loads a kernel image into FPGA and runs the workload via bebop CLI:
   1. Resolve the workload (--model/--os or --test) to its .hex under the selected simulation's workloads
   2. Validate bitstream .bit file path
-  3. Run bebop --image <image-path> --bitstream <bitstream> [--multi-fpga] [--wave] [--wave-start <cycle>]
+  3. Run bebop --image <image-path> --bitstream <bitstream> [--wave] [--wave-start <cycle>]
 """
 
 from utils.path import runner_manifest
 
 
-import glob
 import hashlib
 import os
 import re
@@ -58,12 +57,6 @@ def resolve_runtime_config(bitstream: str, requested_config: object) -> str:
     return re.sub("-\\d{4}-\\d{2}-\\d{2}-\\d{2}-\\d{2}$", "", case_name)
 
 
-def case_uses_multi_fpga(build_dir: str) -> bool:
-    fpga_comp_dir = os.path.join(build_dir, "fpgaCompDir")
-    part_dirs = glob.glob(os.path.join(fpga_comp_dir, "part_b*_f*"))
-    return len([path for path in part_dirs if os.path.isdir(path)]) > 1
-
-
 async def handler(input_data: dict, ctx: FlowContext) -> None:
     origin_tid = get_origin_trace_id(input_data, ctx)
     try:
@@ -82,7 +75,6 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
     bebop_dir = f"{bbdir}/bebop"
     image_name = require_product(input_data)
     bitstream = input_data.get("bitstream", "")
-    multi_fpga = bool(input_data.get("multi-fpga", False))
     fpga_location = (
         input_data.get("fpga-location") or input_data.get("fpga_location") or "0.A"
     )
@@ -195,9 +187,6 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
             trace_id=origin_tid,
         )
         return
-    if not multi_fpga and case_uses_multi_fpga(build_dir):
-        multi_fpga = True
-        ctx.logger.info(f"Detected multi-FPGA P2E case: {build_dir}")
     run_log = log_dir(
         bbdir,
         design,
@@ -334,8 +323,6 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
             source, "sha256"
         ).hexdigest()
 
-    if multi_fpga:
-        run_cmd += " --multi-fpga"
     if wave:
         run_cmd += " --wave"
     if wave_start is not None:

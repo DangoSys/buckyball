@@ -52,9 +52,62 @@ fn exp2(u: f32) -> f32 {
 
 /// The four independent FP32 lanes and their reduction order mirror the RTL.
 pub(super) fn exponentials(width: usize, scaled: impl Fn(usize) -> f32, mut emit: impl FnMut(usize, f32)) -> f32 {
-    let maximum = (0..width).map(&scaled).fold(f32::NEG_INFINITY, f32::max);
+    // Independent maxima shorten the dependency chain. The FP32 sums below
+    // still use the four RTL lanes in increasing element order.
+    let mut maxima = [f32::NEG_INFINITY; 8];
+    let full = width / maxima.len() * maxima.len();
+    for first in (0..full).step_by(maxima.len()) {
+        for (lane, maximum) in maxima.iter_mut().enumerate() {
+            *maximum = maximum.max(scaled(first + lane));
+        }
+    }
+    let mut maximum = maxima.into_iter().fold(f32::NEG_INFINITY, f32::max);
+    for i in full..width {
+        maximum = maximum.max(scaled(i));
+    }
     let mut lanes = [0.0f32; 4];
-    for i in 0..width {
+    #[cfg(all(target_arch = "x86_64", target_feature = "avx512f"))]
+    let start = {
+        use std::arch::x86_64::*;
+        let full = width / 16 * 16;
+        // Every arithmetic stage is rounded separately, as in Exp.scala.
+        unsafe {
+            let mut sums = _mm_setzero_ps();
+            for first in (0..full).step_by(16) {
+                let input: [f32; 16] = std::array::from_fn(|j| scaled(first + j));
+                let u = _mm512_mul_ps(
+                    _mm512_sub_ps(_mm512_loadu_ps(input.as_ptr()), _mm512_set1_ps(maximum)),
+                    _mm512_set1_ps(LOG2E),
+                );
+                let n = _mm512_roundscale_ps::<{ _MM_FROUND_TO_NEG_INF | _MM_FROUND_NO_EXC }>(u);
+                let f = _mm512_sub_ps(u, n);
+                let mut p = _mm512_set1_ps(COEFFICIENTS[5]);
+                for &c in COEFFICIENTS[..5].iter().rev() {
+                    p = _mm512_add_ps(_mm512_mul_ps(p, f), _mm512_set1_ps(c));
+                }
+                p = _mm512_add_ps(_mm512_mul_ps(p, f), _mm512_set1_ps(1.0));
+                let exponents =
+                    _mm512_slli_epi32::<23>(_mm512_add_epi32(_mm512_cvttps_epi32(n), _mm512_set1_epi32(127)));
+                let keep = _mm512_cmp_ps_mask::<_CMP_NLT_UQ>(u, _mm512_set1_ps(-126.0));
+                let values = _mm512_maskz_mul_ps(keep, p, _mm512_castsi512_ps(exponents));
+                let mut result = [0.0f32; 16];
+                _mm512_storeu_ps(result.as_mut_ptr(), values);
+                for (lane, e) in result.into_iter().enumerate() {
+                    emit(first + lane, e);
+                }
+                // Four accumulators, each in ascending element order.
+                sums = _mm_add_ps(sums, _mm512_castps512_ps128(values));
+                sums = _mm_add_ps(sums, _mm512_extractf32x4_ps::<1>(values));
+                sums = _mm_add_ps(sums, _mm512_extractf32x4_ps::<2>(values));
+                sums = _mm_add_ps(sums, _mm512_extractf32x4_ps::<3>(values));
+            }
+            _mm_storeu_ps(lanes.as_mut_ptr(), sums);
+        }
+        full
+    };
+    #[cfg(not(all(target_arch = "x86_64", target_feature = "avx512f")))]
+    let start = 0;
+    for i in start..width {
         let e = exp2((scaled(i) - maximum) * LOG2E);
         emit(i, e);
         lanes[i % 4] += e;

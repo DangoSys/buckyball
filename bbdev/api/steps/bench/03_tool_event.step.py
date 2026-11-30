@@ -75,46 +75,57 @@ async def bemu(
         "status": "running",
     }
     publish(workloads, progress)
-    for name, product in cases:
-        state, body = await run_step(
-            ctx, "bebop.bemu.sim", {**target, **product, **trace}, 1800
-        )
-        row = {"workload": name, "status": state}
-        if "log_dir" in body:
-            log = Path(body["log_dir"])
-            row["log"] = log.name
-            output = (log / "run.log").read_text(errors="replace")
-            wall = re.search(r"BEMU wall time: ([\d.]+)s", output)
-            if wall:
-                row["elapsed_s"] = float(wall[1])
-            if state == "success":
-                states = [f.read_text() for f in log.glob("id-*/cpu-state.log")]
-                counts = [re.search(r"elapsed_cycles=(\d+)", line) for line in states]
-                cycles = max((int(m[1]) for m in counts if m), default=0)
-                if cycles > 0 and all(counts) and row.get("elapsed_s", 0) > 0:
-                    row["cycles"] = cycles
-                    row["frequency_hz"] = row["cycles"] / row["elapsed_s"]
-                    if row["elapsed_s"] < progress["min_elapsed_s"]:
-                        row["status"] = "too_short"
-                    else:
-                        row["status"] = (
-                            "pass"
-                            if row["frequency_hz"] > progress["target_hz"]
-                            else "below_target"
-                        )
-            else:
-                error = re.search(
-                    r"^(?:FAIL(?:ED_TESTS)?\b|Error:|.*panicked at).+", output, re.M
+    # A wall time is a measurement: it takes its turn of the host with the
+    # Verilator runs, whose spinning threads would slow it (utils/verilator_turn.py).
+    turn = verilator_turn(Path(get_buckyball_path()))
+    await asyncio.to_thread(turn.__enter__)
+    try:
+        for name, product in cases:
+            state, body = await run_step(
+                ctx, "bebop.bemu.sim", {**target, **product, **trace}, 1800
+            )
+            row = {"workload": name, "status": state}
+            if "log_dir" in body:
+                log = Path(body["log_dir"])
+                row["log"] = log.name
+                output = (log / "run.log").read_text(errors="replace")
+                wall = re.search(r"BEMU wall time: ([\d.]+)s", output)
+                if wall:
+                    row["elapsed_s"] = float(wall[1])
+                if state == "success":
+                    states = [f.read_text() for f in log.glob("id-*/cpu-state.log")]
+                    counts = [
+                        re.search(r"elapsed_cycles=(\d+)", line) for line in states
+                    ]
+                    cycles = max((int(m[1]) for m in counts if m), default=0)
+                    if cycles > 0 and all(counts) and row.get("elapsed_s", 0) > 0:
+                        row["cycles"] = cycles
+                        row["frequency_hz"] = row["cycles"] / row["elapsed_s"]
+                        if row["elapsed_s"] < progress["min_elapsed_s"]:
+                            row["status"] = "too_short"
+                        else:
+                            row["status"] = (
+                                "pass"
+                                if row["frequency_hz"] > progress["target_hz"]
+                                else "below_target"
+                            )
+                else:
+                    error = re.search(
+                        r"^(?:FAIL(?:ED_TESTS)?\b|Error:|.*panicked at).+", output, re.M
+                    )
+                    if error:
+                        row["error"] = error[0].strip()
+            if row["status"] == "success":
+                row.update(status="failure", error="Incomplete end-to-end timing")
+            elif state != "success" and "error" not in row:
+                row["error"] = (
+                    body.get("error") or f"{body.get('task', 'BEMU')}: {state}"
                 )
-                if error:
-                    row["error"] = error[0].strip()
-        if row["status"] == "success":
-            row.update(status="failure", error="Incomplete end-to-end timing")
-        elif state != "success" and "error" not in row:
-            row["error"] = body.get("error") or f"{body.get('task', 'BEMU')}: {state}"
-        workloads.append(row)
-        publish(workloads, progress)
-        ctx.logger.info(f"BEMU workload result {device} {json.dumps(row)}")
+            workloads.append(row)
+            publish(workloads, progress)
+            ctx.logger.info(f"BEMU workload result {device} {json.dumps(row)}")
+    finally:
+        turn.__exit__(None, None, None)
     return workloads, {
         **progress,
         "status": (

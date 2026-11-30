@@ -14,6 +14,7 @@ import framework.generic.memory.coherence.PageQuery
 import framework.generic.bus.chi.snf.LineSramIO
 import framework.generic.contract.sims.configs.SimParam
 import framework.generic.contract.hlink.HartInterrupts
+import framework.generic.clock.ClockGate
 
 /** The memory port the harts of the bus share. */
 class MemoryLink(p: axi4.Params) extends Bundle {
@@ -26,8 +27,23 @@ class CBus(harts: Seq[HartParam], ddr: DdrParam, generators: Seq[() => HLinkIO])
   require(generators.size == harts.size)
 
   @public
-  val dlink         = IO(new MemoryLink(ddr.port))
-  val hartPorts     = generators.map(_())
+  val dlink  = IO(new MemoryLink(ddr.port))
+  // A hart's clock runs while it works, while any of its HLink handshakes or interrupts is up, and
+  // for `settle` cycles after: a snoop it took is answered within them. An idle hart holds its
+  // state and its outputs, so a request that arrives is taken at the edge of the cycle it arrives in.
+  val settle = 64
+
+  val hartPorts = generators.map { generator =>
+    val gate = Instantiate(new ClockGate)
+    gate.io.clock := clock
+    val port  = withClock(gate.io.gated)(generator())
+    val quiet = port.idle && !CBus.handshakes(port).reduce(_ || _) && !port.interrupts.asUInt.orR
+    val calm  = RegInit(0.U(log2Ceil(settle + 1).W))
+    calm           := Mux(!quiet, 0.U, Mux(calm === settle.U, calm, calm + 1.U))
+    gate.io.enable := reset.asBool || !quiet || calm =/= settle.U
+    port
+  }
+
   val ports         = hartPorts
   require(
     hartPorts.zip(harts).forall { case (port, hartp) => port.p == hartp.hlink },
@@ -136,6 +152,13 @@ trait HartFactory {
 }
 
 object CBus {
+
+  def handshakes(data: Data): Seq[Bool] = data match {
+    case channel: ReadyValidIO[_] => Seq(channel.valid)
+    case record:  Record          => record.elements.values.toSeq.flatMap(handshakes)
+    case vector:  Vec[_]          => vector.flatMap(handshakes)
+    case _ => Nil
+  }
 
   def parameters(design: Design, components: Map[String, HartFactory]): Seq[HartParam] =
     design.getDevice.getHartsList.asScala.map { source =>

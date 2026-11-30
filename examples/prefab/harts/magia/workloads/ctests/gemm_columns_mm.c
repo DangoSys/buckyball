@@ -32,6 +32,9 @@ int main(void) {
     asm volatile("fence rw, rw" : : : "memory");
   }
   fsync_mm(0, NUM_HARTS - 1);
+  // Tile 0 opens the power window in the SCU once every tile starts.
+  if (tile == 0)
+    *(volatile uint32_t *)(MAGIA_MAILBOX_BASE + 0x10000) = 1;
   struct magia_job job = {(uint32_t)x_inp,
                           (uint32_t)w_inp,
                           (uint32_t)z_job,
@@ -42,6 +45,8 @@ int main(void) {
   failed[tile] = magia_tile_gemm(&job, tile, NUM_HARTS);
   asm volatile("fence rw, rw" : : : "memory");
   fsync_mm(0, NUM_HARTS - 1);
+  if (tile == 0)
+    *(volatile uint32_t *)(MAGIA_MAILBOX_BASE + 0x10000) = 0;
   if (tile != 0)
     return failed[tile];
 

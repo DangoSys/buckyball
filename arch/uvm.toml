@@ -21,27 +21,27 @@ tbus_router="arch/src/main/scala/tlp/tbus/src/main/scala/router"
 hart_cache="arch/src/main/scala/hart/memory/access/src/main/scala/cache"
 home="arch/src/main/scala/hart/memory/home"
 admission="arch/src/main/scala/tlp/controller/admission"
-tol1 = "arch/src/main/scala/custom/memdomain/src/main/scala/tomem/src/main/scala/tol1"
-toddr = "arch/src/main/scala/custom/memdomain/src/main/scala/tomem/src/main/scala/toddr"
-tomem = "arch/src/main/scala/custom/memdomain/src/main/scala/tomem"
-prm = "arch/src/main/scala/custom/memdomain/src/main/scala/prm"
-bank_router = "arch/src/main/scala/custom/memdomain/src/main/scala/bank_router"
-global_rob = "arch/src/main/scala/custom/frontend/src/main/scala/scheduler/src/main/scala/rob/global"
-boot = "arch/src/main/scala/custom/frontend/src/main/scala/boot"
-bat = "arch/src/main/scala/custom/frontend/src/main/scala/scheduler/src/main/scala/bat"
-scoreboard = "arch/src/main/scala/custom/frontend/src/main/scala/scheduler/src/main/scala/scoreboard"
+tol1 = "arch/src/main/scala/custom/semicouple/memdomain/src/main/scala/tomem/src/main/scala/tol1"
+toddr = "arch/src/main/scala/custom/semicouple/memdomain/src/main/scala/tomem/src/main/scala/toddr"
+tomem = "arch/src/main/scala/custom/semicouple/memdomain/src/main/scala/tomem"
+prm = "arch/src/main/scala/custom/semicouple/memdomain/src/main/scala/prm"
+bank_router = "arch/src/main/scala/custom/semicouple/memdomain/src/main/scala/bank_router"
+global_rob = "arch/src/main/scala/custom/semicouple/frontend/src/main/scala/scheduler/src/main/scala/rob/global"
+boot = "arch/src/main/scala/custom/semicouple/frontend/src/main/scala/boot"
+bat = "arch/src/main/scala/custom/semicouple/frontend/src/main/scala/scheduler/src/main/scala/bat"
+scoreboard = "arch/src/main/scala/custom/semicouple/frontend/src/main/scala/scheduler/src/main/scala/scoreboard"
 tss = "arch/src/main/scala/tlp/tss"
 ant = "arch/src/main/scala/thread/ant"
 preflight = "arch/src/main/scala/hart/memory/access/src/main/scala/preflight"
-ddr = "arch/src/main/scala/generic/ddr"
-interlock = "arch/src/main/scala/generic/interlock"
-axis = "arch/src/main/scala/generic/axis"
-axi4 = "arch/src/main/scala/generic/axi4"
-bank = "arch/src/main/scala/generic/bank"
-spm = "arch/src/main/scala/generic/spm"
-cache = "arch/src/main/scala/generic/cache"
-coherence = "arch/src/main/scala/generic/coherence"
-chi = "arch/src/main/scala/generic/chi"
+ddr = "arch/src/main/scala/generic/ip/ddr"
+interlock = "arch/src/main/scala/generic/ip/interlock"
+axis = "arch/src/main/scala/generic/ip/axis"
+axi4 = "arch/src/main/scala/generic/ip/axi4"
+bank = "arch/src/main/scala/generic/ip/bank"
+spm = "arch/src/main/scala/generic/ip/spm"
+cache = "arch/src/main/scala/generic/ip/cache"
+coherence = "arch/src/main/scala/generic/ip/coherence"
+chi = "arch/src/main/scala/generic/ip/chi"
 mem_access = "arch/src/main/scala/hart/memory/access"
 mmu = "arch/src/main/scala/hart/memory/access/src/main/scala/mmu"
 fetch = "arch/src/main/scala/mlp/fetch"
@@ -245,7 +245,7 @@ arguments = ["--config", "{config}"]
 
 [modules.frontend]
 level = "domain"
-path = "arch/src/main/scala/custom/frontend"
+path = "arch/src/main/scala/custom/semicouple/frontend"
 
 [modules.frontend.build]
 directory = "arch/src/main/scala"
@@ -254,7 +254,7 @@ arguments = ["--config", "{repo}/examples/designs/{design}/output/sims/device/ge
 
 [modules.memdomain]
 level = "domain"
-path = "arch/src/main/scala/custom/memdomain"
+path = "arch/src/main/scala/custom/semicouple/memdomain"
 
 [modules.memdomain.build]
 directory = "arch/src/main/scala"
@@ -263,7 +263,7 @@ arguments = ["--design", "{design}"]
 
 [modules.gpdomain]
 level = "domain"
-path = "arch/src/main/scala/custom/gpdomain"
+path = "arch/src/main/scala/custom/semicouple/gpdomain"
 
 [modules.gpdomain.build]
 directory = "arch/src/main/scala"

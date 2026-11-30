@@ -88,15 +88,17 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
                 bebop_bin_path(repo, design, "verilator", selection=selection),
                 logs,
                 # As the regression runner: half the host, each model taking
-                # its threads.
+                # its threads (17 on 128 CPUs: 4 jobs, not 3).
                 str(
                     max(
                         1,
-                        len(os.sched_getaffinity(0))
-                        // load_design_config(
-                            repo, design, selection=selection
-                        ).sims.verilator_threads
-                        // 2,
+                        round(
+                            len(os.sched_getaffinity(0))
+                            / load_design_config(
+                                repo, design, selection=selection
+                            ).sims.verilator_threads
+                            / 2
+                        ),
                     )
                 ),
                 "turn",

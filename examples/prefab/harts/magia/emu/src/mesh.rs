@@ -97,7 +97,36 @@ fn product_row(xs: &[u16], weights: &[u16], sums: &mut [u16]) {
 unsafe fn product_row_fp16(xs: &[u16], weights: &[u16], sums: &mut [u16]) {
     use std::arch::x86_64::*;
     let cols = sums.len();
-    for (block, out) in sums.chunks_mut(32).enumerate() {
+    let full_columns = cols / 128 * 128;
+    let (full, tail) = sums.split_at_mut(full_columns);
+    for (block, out) in full.as_chunks_mut::<128>().0.iter_mut().enumerate() {
+        // Four independent FMA chains share each broadcast activation. Each
+        // output column still rounds to binary16 after every term.
+        let column = block * 128;
+        let mut accumulators: [__m512h; 4] = std::array::from_fn(|i| {
+            _mm512_castsi512_ph(_mm512_loadu_si512(
+                out[i * 32..(i + 1) * 32].as_ptr().cast(),
+            ))
+        });
+        for (&x, row) in xs.iter().zip(weights.chunks_exact(cols)) {
+            let x = _mm512_castsi512_ph(_mm512_set1_epi16(x as i16));
+            for (sum, words) in accumulators
+                .iter_mut()
+                .zip(row[column..column + 128].as_chunks::<32>().0)
+            {
+                let w = _mm512_castsi512_ph(_mm512_loadu_si512(words.as_ptr().cast()));
+                *sum = _mm512_fmadd_round_ph::<{ _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC }>(
+                    x, w, *sum,
+                );
+            }
+        }
+        for (sum, words) in accumulators.into_iter().zip(out.as_chunks_mut::<32>().0) {
+            let nan = _mm512_cmp_ph_mask::<_CMP_UNORD_Q>(sum, sum);
+            let bits = _mm512_mask_set1_epi16(_mm512_castph_si512(sum), nan, 0x7e00);
+            _mm512_storeu_si512(words.as_mut_ptr().cast(), bits);
+        }
+    }
+    for (block, out) in tail.chunks_mut(32).enumerate() {
         let mask = u32::MAX >> (32 - out.len());
         // The mask restricts every load and store to the columns of this block.
         let mut sum = _mm512_castsi512_ph(_mm512_maskz_loadu_epi16(mask, out.as_ptr().cast()));
@@ -105,7 +134,9 @@ unsafe fn product_row_fp16(xs: &[u16], weights: &[u16], sums: &mut [u16]) {
             let x = _mm512_castsi512_ph(_mm512_set1_epi16(x as i16));
             let w = _mm512_castsi512_ph(_mm512_maskz_loadu_epi16(
                 mask,
-                row[block * 32..].as_ptr().cast(),
+                row[full_columns + block * 32..full_columns + block * 32 + out.len()]
+                    .as_ptr()
+                    .cast(),
             ));
             sum = _mm512_fmadd_round_ph::<{ _MM_FROUND_TO_NEAREST_INT | _MM_FROUND_NO_EXC }>(
                 x, w, sum,
@@ -242,6 +273,14 @@ impl Rocc for Mesh {
         Err(Trap::illegal(request.instruction))
     }
     #[inline]
+    fn register0_stable_before(&self, request: CustomInstruction, cycle: u64) -> u64 {
+        if request.instruction >> 25 == 1 && self.launched && cycle < self.complete {
+            self.complete
+        } else {
+            cycle
+        }
+    }
+    #[inline]
     fn read_register0(&mut self, request: CustomInstruction, cycle: u64) -> Option<u64> {
         let value = match request.instruction >> 25 {
             1 if self.launched && cycle >= self.complete => u64::from(self.result) << 32 | 1,
@@ -308,7 +347,7 @@ mod tests {
         let special = [
             0, 0x8000, 1, 0x03ff, 0x0400, 0x3c00, 0xbc00, 0x7bff, 0x7c00, 0xfc00, 0x7d01,
         ];
-        for cols in [2, 15, 31, 32, 33, 64, 71] {
+        for cols in [2, 15, 31, 32, 33, 64, 71, 127, 128, 129, 255, 256, 257] {
             for terms in [1, 2, 17] {
                 for &first in &special {
                     let mut x: Vec<_> = (0..terms).map(|_| bits()).collect();

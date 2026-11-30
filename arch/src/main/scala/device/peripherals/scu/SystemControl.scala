@@ -45,19 +45,23 @@ class SystemControl(params: SCUParams, p: AccessParams) extends Module {
   val fire       = request.fire
   val wr         = request.bits.write
   val exit       = inside && register === 0x00000.U && wr
+  val power      = inside && register === 0x10000.U && wr
   val uartTx     = inside && register === 0x20000.U && wr
   val uartRx     = inside && register === 0x20004.U && !wr
   val uartSt     = inside && register === 0x20005.U && !wr
   val readyReg   = inside && register === 0x20006.U
 
-  write.io.clock        := clock
-  write.io.reset        := reset.asBool
-  write.io.exit_hart_id := hart
-  write.io.exit_valid   := fire && exit
-  write.io.exit_code    := request.bits.data(31, 0)
-  write.io.uart_hart_id := hart
-  write.io.uart_valid   := fire && uartTx
-  write.io.uart_data    := request.bits.data(7, 0)
+  write.io.clock         := clock
+  write.io.reset         := reset.asBool
+  write.io.exit_hart_id  := hart
+  write.io.exit_valid    := fire && exit
+  write.io.exit_code     := request.bits.data(31, 0)
+  write.io.uart_hart_id  := hart
+  write.io.uart_valid    := fire && uartTx
+  write.io.uart_data     := request.bits.data(7, 0)
+  write.io.power_hart_id := hart
+  write.io.power_valid   := fire && power
+  write.io.power_on      := request.bits.data(0)
 
   // The DPI samples on this edge; status reads answer with the fresh sample next cycle.
   read.io.clock   := clock
@@ -70,7 +74,7 @@ class SystemControl(params: SCUParams, p: AccessParams) extends Module {
   when(fire) {
     pending                                := true.B
     tag                                    := request.bits.tag
-    error                                  := !(exit || uartTx || uartRx || uartSt || readyReg)
+    error                                  := !(exit || power || uartTx || uartRx || uartSt || readyReg)
     status                                 := uartSt
     data                                   := Mux(uartRx, read.io.rx_data, Mux(readyReg && !wr, ready(readyIndex), 0.U))
     when(readyReg && wr)(ready(readyIndex) := request.bits.data(7, 0))

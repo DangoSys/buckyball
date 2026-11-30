@@ -23,6 +23,7 @@ from steps.gvn.scripts.fpga import bitstream_of, fpga_bench
 from utils.run_step import run
 from utils.event_common import check_result, get_origin_trace_id, require_target
 from utils.verilator_turn import verilator_turn
+from utils.cycle_trace import operators
 from utils.path import (
     bebop_bin_path,
     design_output_root,
@@ -329,6 +330,16 @@ async def bemu_model(ctx, target: dict) -> dict:
                 wall = re.search(r"BEMU wall time: ([\d.]+)s", text)
                 if wall:
                     result["elapsed_s"] = float(wall.group(1))
+                if state == "success":
+                    # What the inference computes when: its traced operators.
+                    timeline = operators(
+                        Path(get_buckyball_path()),
+                        Path(body["log_dir"]),
+                        target["design"],
+                        model,
+                    )
+                    if timeline:
+                        result["operators"] = timeline
             else:
                 result["error"] = body.get("error", state)
             results.append(result)
@@ -961,8 +972,9 @@ async def dc_area(ctx, target: dict) -> dict:
 
 
 async def dc_power(ctx, target: dict) -> dict:
-    """The device's power (`dc --power`) on the design's power workload: the
-    top row of PrimeTime's hierarchical report, in watts."""
+    """The device's power (`dc --power`) on the design's power workload, on
+    the netlist of its DC area run: the top row of PrimeTime's hierarchical
+    report, in watts."""
     state, body = await run(
         ctx, "dc.verilog", {**target, "top": None, "from_power_workflow": True}
     )
@@ -971,9 +983,7 @@ async def dc_power(ctx, target: dict) -> dict:
             "status": "failure",
             "error": f"dc.power: {body.get('detail', body.get('error', state))}",
         }
-    rpt = (
-        Path(body["report_path"]).parent.parent / "power-reports/power_hierarchy.rpt"
-    ).read_text()
+    rpt = (Path(body["power_report_dir"]) / "power_hierarchy.rpt").read_text()
     lines = rpt.splitlines()
     top = next(i for i, line in enumerate(lines) if line.startswith("-----")) + 1
     values = (

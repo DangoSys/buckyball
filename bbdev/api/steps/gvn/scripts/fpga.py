@@ -11,6 +11,7 @@ from pathlib import Path
 
 from steps.bebop.p2e.scripts.runtime_case import case_ready, trace_modes
 from steps.workload.scripts.elf2hex import elf_to_hex
+from utils.cycle_trace import operators
 from utils.path import design_output_root, get_buckyball_path
 from utils.run_step import run
 
@@ -38,8 +39,6 @@ def bitstream_of(target, request):
     if not case_ready(bit):
         raise ValueError(f"Incomplete FPGA case for {bit}")
     diff = bool(trace_modes(str(bit)) & {"btrace", "btrace_nb_v1"})
-    if sum(part.is_dir() for part in bit.parent.glob("part_b*_f*")) > 1:
-        raise ValueError("FPGA bench requires a single-FPGA case for the selected slot")
     return bit, diff
 
 
@@ -281,6 +280,10 @@ async def fpga_bench(ctx, target, node, request, selected, write, debug):
                                 relative=float(check[3]),
                             )
                         row.update(status="pass", cycles=cycles, elapsed_s=seconds)
+                        # What the inference computes when: its traced operators.
+                        timeline = operators(repo, log, target["design"], model)
+                        if timeline:
+                            row["operators"] = timeline
                     except (
                         ValueError,
                         RuntimeError,

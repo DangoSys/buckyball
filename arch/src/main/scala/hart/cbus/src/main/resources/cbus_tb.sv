@@ -44,15 +44,15 @@ module cbus_tb;
   logic [3:0] io_out_id, io_return_id = 0, peer_io_id;
   logic [127:0] peer_io_data;
   logic [7:0] irqs = 0, peer_irqs;
-  `define HART_PEER(P, I,
-                    A) \
+  `define HART_PEER(P, I, A) \
     .P``_memory_ddr_ar_valid(ar_valid[I]), .P``_memory_ddr_ar_ready(ar_ready[I]), \
     .P``_memory_ddr_ar_bits_addr(A), .P``_memory_ddr_ar_bits_id(4'd3), \
     .P``_memory_ddr_ar_bits_len(0), .P``_memory_ddr_ar_bits_size(5), .P``_memory_ddr_ar_bits_burst(1), \
     .P``_memory_ddr_r_ready(r_ready[I]), .P``_memory_ddr_r_valid(r_valid[I]), \
     .P``_memory_ddr_r_bits_id(r_id[I]), .P``_memory_ddr_r_bits_data(r_data[I]), \
     .P``_memory_ddr_aw_valid(1'b0), .P``_memory_ddr_w_valid(1'b0), .P``_memory_ddr_b_ready(1'b0), \
-    .P``_memory_uncached_aw_valid(1'b0), .P``_memory_uncached_w_valid(1'b0), .P``_memory_uncached_b_ready(1'b0)
+    .P``_memory_uncached_aw_valid(1'b0), .P``_memory_uncached_w_valid(1'b0), .P``_memory_uncached_b_ready(1'b0), \
+    .P``_idle(1'b0)
   CBus dut (
       .clock(clock),
       .reset(reset),

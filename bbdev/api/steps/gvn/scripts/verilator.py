@@ -51,7 +51,7 @@ if turn not in ("turn", "beside"):
 # exit), pass or fail.
 if mode not in ("perform", "debug"):
     sys.exit(f"the sixth argument is perform or debug, not {mode}")
-# Run the shortest BEMU slices first. Every selected slice gets an actual RTL measurement or exit.
+# Every selected slice gets an actual RTL measurement or exit.
 distinct = [
     json.loads(line) for line in (out / "instances.jsonl").read_text().splitlines()
 ]
@@ -70,14 +70,23 @@ else:
         selected.append(record)
         covered += record["repeats"] * record["cycles"]
     rare = [record for record in distinct if record not in selected]
-records = sorted(selected, key=lambda record: record["cycles"])
+# The longest BEMU slices first, so no long slice is left to run alone at the end.
+records = sorted(selected, key=lambda record: -record["cycles"])
 # The earlier estimates of this model (the same name after the time stamp),
 # newest first: a slice one of them measured on the same ELF (elf.sha256
-# beside its trace) is not simulated again.
+# beside its trace) is not simulated again. An estimate also takes the
+# cycles of the model's debug runs: their ELF is the estimate's when the
+# digests agree.
+suffixes = [logs.name[20:]]
+if mode == "perform" and "-gvn-verilator-device-" in suffixes[0]:
+    suffixes.append(
+        suffixes[0].replace("-gvn-verilator-device-", "-gvn-verilator-debug-device-", 1)
+    )
 earlier = sorted(
     (
         directory
-        for directory in logs.parent.glob(f"*-{logs.name[20:]}")
+        for suffix in suffixes
+        for directory in logs.parent.glob(f"*-{suffix}")
         if directory != logs and directory.name[:19] < logs.name[:19]
     ),
     reverse=True,

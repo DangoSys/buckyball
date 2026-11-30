@@ -41,6 +41,14 @@ from utils.path import log_dir  # noqa: E402
 budget = 1_000_000
 # The operations a slice of which is cut into tiles when longer.
 products = ("linalg.matmul", "linalg.batch_matmul", "linalg.batch_matmul_transpose_b")
+# The convolutions, by the loops of their output rows and columns (in the
+# iteration domain): both cut into the same count, a tile of the image stays
+# square, as Gemmini's convolution needs.
+convolutions = {
+    "linalg.conv_2d_nhwc_fhwc": "1,2",
+    "linalg.conv_2d_nhwc_hwcf": "1,2",
+    "linalg.conv_2d_nchw_fchw": "2,3",
+}
 
 
 def main():
@@ -90,6 +98,10 @@ def main():
                 parts = out / f"slice{index}" / "parts"
                 if not parts.exists():
                     parts.write_text("1\n")
+                # How its loops are cut (gvn-slice-op's first or even).
+                cut = out / f"slice{index}" / "cut"
+                if not cut.exists():
+                    cut.write_text("first=-1\n")
         run(
             ["cmake", "-S", repo / "stack/models", "-B", recipe_build],
             stdout=subprocess.DEVNULL,
@@ -178,8 +190,18 @@ def main():
         each one's dimension of the value, extent (a dynamic one's from the
         GPU value) and tile size."""
         shape = shapes[layout["output"]["id"]]["shape"]
-        left, result = layout["tiles"]["parts"], []
-        for loop in layout["tiles"]["loops"]:
+        parts, even = layout["tiles"]["parts"], layout["tiles"]["even"]
+        # The even loops: each into the least count c with c^even >= parts.
+        count = 1
+        while even and count**even < parts:
+            count += 1
+        result, tiles = [], 1
+        for loop in layout["tiles"]["loops"][:even]:
+            cut = min(count, loop["extent"])
+            result.append((loop["dim"], loop["extent"], -(-loop["extent"] // cut)))
+            tiles *= cut
+        left = -(-parts // tiles)
+        for loop in layout["tiles"]["loops"][even:]:
             extent = loop["extent"] if loop["extent"] >= 0 else shape[loop["dim"]]
             cut = min(left, extent)
             result.append((loop["dim"], extent, -(-extent // cut)))
@@ -320,16 +342,26 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         runs = {run_[5]: run_ for run_ in pool.map(instance, patterns.values())}
 
-    # Products are cut, convolutions are not: Gemmini takes square images
-    # only, a tile of rows is no longer one. A slice of one iteration per
-    # tile is cut no further.
-    # The most tiles of a slice: one iteration of each loop cut.
+    # Products are cut along any loop; convolutions along their output
+    # channels only: Gemmini takes square images, a tile of rows is no longer
+    # one. A slice of one iteration per tile is cut no further.
+    # The most tiles of a slice: one iteration of each loop cut (of a
+    # convolution, of its output channels).
     def limit(layout):
+        if layout["operation"] in convolutions:
+            # The loops are the dimensions of the result they index.
+            dims = [int(d) for d in convolutions[layout["operation"]].split(",")]
+            extents = [
+                loop["extent"]
+                for loop in layout["tiles"]["loops"]
+                if loop["dim"] in dims
+            ]
+            return min(extents) ** 2
         return math.prod(extent for _, extent, _ in cuts(layout))
 
     def cut(index):
         tiles = slices[index]["tiles"]
-        return slices[index]["operation"] in products and (
+        return slices[index]["operation"] in products + tuple(convolutions) and (
             tiles["parts"] < limit(slices[index])
         )
 
@@ -337,12 +369,19 @@ def main():
         changed = set()
         for name, _, _, cycles, _, index in long:
             parts = out / f"slice{index}" / "parts"
-            tiles = int(parts.read_text()) * -(-cycles // budget)
-            if slices[index]["tiles"]["parts"] > 1:
-                tiles = min(tiles, limit(slices[index]))
+            tiles = min(
+                int(parts.read_text()) * -(-cycles // budget), limit(slices[index])
+            )
+            operation = slices[index]["operation"]
+            how = (
+                f"even={convolutions[operation]}"
+                if operation in convolutions
+                else "first=-1"
+            )
             print(f"{name}: {cycles} cycles, cut into {tiles} tiles")
             for member in members[index]:
                 (out / f"slice{member}" / "parts").write_text(f"{tiles}\n")
+                (out / f"slice{member}" / "cut").write_text(f"{how}\n")
                 changed.add(member)
         build("gvn")
         slices = layouts()

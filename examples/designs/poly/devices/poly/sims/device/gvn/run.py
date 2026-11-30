@@ -466,17 +466,25 @@ def main():
             re.M | re.S,
         )
     }
+    # A distinct slice is its code at the sizes of its launch: a decode step
+    # (one token, a longer cache) runs the prefill's code at other sizes.
+    launch_sizes = {}
+    for (step, launch, kind, index), (dims, _, _) in records.items():
+        launch_sizes.setdefault((step, launch), []).append((kind, index, tuple(dims)))
+    launch_sizes = {key: tuple(sorted(value)) for key, value in launch_sizes.items()}
     patterns, repeats = {}, {}
     for item in slices:
         # The part of the thread graph the slice keeps.
         code = (bodies[item[0]], item[1])
-        patterns.setdefault(code, item)
-        repeats[patterns[code]] = repeats.get(patterns[code], 0) + len(
-            instances_of([item])
-        )
-    jobs = [instances_of([item])[0] for item in patterns.values()]
+        for instance_ in instances_of([item]):
+            first = patterns.setdefault(
+                (code, launch_sizes[instance_[1], instance_[2]]), instance_
+            )
+            repeats[first] = repeats.get(first, 0) + 1
+    jobs = list(patterns.values())
     print(
-        f"{len(jobs)} instances: one of each of {len(patterns)} distinct slices of {len(slices)}",
+        f"{len(jobs)} instances: one of each of {len(patterns)} distinct slices"
+        f" (code and launch sizes) of {len(slices)}",
         flush=True,
     )
     instances = out / "instances"
@@ -541,7 +549,7 @@ def main():
                 # For debug runs: the same ELF, BEMU's output captured in it.
                 "reference_elf": str(logs / name / name),
                 "iteration_slot": -1,
-                "repeats": repeats[job[0]],
+                "repeats": repeats[job],
             }
         )
     elapsed = time.monotonic() - begin

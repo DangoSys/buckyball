@@ -10,6 +10,13 @@
 #endif
 #include "include/gemmini_testutils.h"
 
+/* Opens (1) or closes (0) the power measurement window in this hart's SCU. */
+static void power_window(uint32_t on) {
+  uintptr_t hart;
+  asm volatile("csrr %0, mhartid" : "=r"(hart));
+  *(volatile uint32_t *)(0x60000000UL + (hart << 18) + 0x10000) = on;
+}
+
 #define CHECK_RESULT 1
 
 #define NO_BIAS 1
@@ -138,6 +145,7 @@ int main() {
   }
   printf("Starting gemmini matmul\n");
   unsigned long start = read_cycles();
+  power_window(1);
 
   tiled_matmul_auto(MAT_DIM_I, MAT_DIM_J, MAT_DIM_K, (elem_t *)full_A,
                     (elem_t *)full_B, NO_BIAS ? NULL : &full_D[0][0],
@@ -146,6 +154,7 @@ int main() {
                     MVIN_SCALE_IDENTITY, NO_ACTIVATION, ACC_SCALE_IDENTITY, 0,
                     false, false, false, false, !FULL_BIAS_WIDTH, 0, WS);
 
+  power_window(0);
   unsigned long end = read_cycles();
   printf("Cycles taken: %u\n", end - start);
 

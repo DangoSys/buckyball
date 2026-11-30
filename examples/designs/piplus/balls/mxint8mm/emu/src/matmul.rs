@@ -56,31 +56,29 @@ pub(crate) fn execute(xs1: u64, xs2: u64, ctx: &mut ExecContext) -> u64 {
     let rhs = &ctx.banks[pb][..n * stride * 16];
     // Row r of C: n/4 bank rows from c_base + r * c_pitch.
     let row = |r: usize| (c_base + r * c_pitch) * 16..(c_base + r * c_pitch) * 16 + n * 4;
-    let mut result: Vec<f32> = if accumulate {
-        (0..m)
-            .flat_map(|r| ctx.banks[pc][row(r)].chunks_exact(4))
-            .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
-            .collect()
-    } else {
-        vec![0.0; m * n]
-    };
-    assert!(
-        result.iter().all(|value| value.is_finite()),
-        "mxint8mm: old C must be finite"
-    );
-    if bias {
-        let row = (c_base - n / 4) * 16;
-        let values: Vec<f32> = ctx.banks[pc][row..row + n * 4]
-            .chunks_exact(4)
-            .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
-            .collect();
+    let mut result = Vec::with_capacity(m * n);
+    if accumulate {
+        for r in 0..m {
+            let words = ctx.banks[pc][row(r)].as_chunks::<4>().0;
+            result.extend(words.iter().map(|word| f32::from_le_bytes(*word)));
+        }
         assert!(
-            values.iter().all(|value| value.is_finite()),
+            result.iter().all(|value| value.is_finite()),
+            "mxint8mm: old C must be finite"
+        );
+    } else {
+        result.resize(m * n, 0.0);
+    }
+    if bias {
+        let at = (c_base - n / 4) * 16;
+        let words = ctx.banks[pc][at..at + n * 4].as_chunks::<4>().0;
+        assert!(
+            words.iter().all(|word| f32::from_le_bytes(*word).is_finite()),
             "mxint8mm: bias must be finite"
         );
-        for row in result.chunks_exact_mut(n) {
-            for (value, bias) in row.iter_mut().zip(&values) {
-                *value += bias;
+        for output in result.chunks_exact_mut(n) {
+            for (value, word) in output.iter_mut().zip(words) {
+                *value += f32::from_le_bytes(*word);
             }
         }
     }
@@ -98,27 +96,56 @@ pub(crate) fn latency(xs1: u64, xs2: u64, ctx: &ExecContext) -> u64 {
     let p =
         bebop_bemu::ball::blink::parameters::<super::params::Params>("mxint8mm", ctx.ball_id.expect("Ball instance"));
     let steps = 32 / p.lanes.expect("lanes") as u64;
-    // Only dimensions, accumulate/bias and the PE configuration enter the timing recurrence.
-    // Neighbouring tiles commonly use the same shape at different bank addresses.
-    type TimingInputs = (u64, u64, u64, u64, u64);
-    thread_local! {
-        static PREVIOUS: std::cell::Cell<Option<(TimingInputs, u64)>> = const { std::cell::Cell::new(None) };
-    }
-    let key = (
+    cached_cycles(
         rs1_iter(xs1),
-        xs2 & (0xfffff | (3 << 62)),
+        xs2,
         p.rows.expect("rows") as u64,
         p.cols.expect("cols") as u64,
         steps,
-    );
-    PREVIOUS.with(|previous| {
-        if let Some((shape, cycles)) = previous.get() {
-            if shape == key {
+    )
+}
+
+fn cached_cycles(iter: u64, rs2: u64, rows: u64, cols: u64, steps: u64) -> u64 {
+    type TimingInputs = (u64, u64, u64, u64, u64);
+    thread_local! {
+        static RECENT: [std::cell::Cell<Option<(TimingInputs, u64)>>; 64] =
+            const { [const { std::cell::Cell::new(None) }; 64] };
+    }
+    // Bank addresses and pitches do not enter the cycle model. Alternating tiles
+    // can reuse the same timing after other shapes have run on this worker.
+    let shape = rs2 & (0xfffff | (3 << 62));
+    let key = (iter, shape, rows, cols, steps);
+    let hash = (iter.rotate_left(23) ^ shape.rotate_left(2)).wrapping_mul(0x9e3779b97f4a7c15);
+    RECENT.with(|entries| {
+        let slot = &entries[(hash >> 58) as usize];
+        if let Some((inputs, cycles)) = slot.get() {
+            if inputs == key {
                 return cycles;
             }
         }
-        let cycles = super::latency::cycles(key.0, key.1, key.2, key.3, key.4);
-        previous.set(Some((key, cycles)));
+        let cycles = super::latency::cycles(iter, shape, rows, cols, steps);
+        slot.set(Some((key, cycles)));
         cycles
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn cached_cycles_match_the_rtl_model_across_interleaved_shapes_and_arrays() {
+        for pitch in [0, 3, 0x3fff] {
+            for flags in 0..4 {
+                for (m, n, k) in [(1, 4, 32), (32, 32, 768), (27, 24, 1024), (8, 408, 64)] {
+                    let rs2 = m | (n << 10) | (pitch << 34) | (flags << 62);
+                    // The array geometry shares the lookup slot and still changes the cycle count.
+                    for (rows, cols, steps) in [(8, 8, 2), (16, 16, 2), (8, 32, 4), (8, 8, 2)] {
+                        assert_eq!(
+                            super::cached_cycles(k, rs2, rows, cols, steps),
+                            super::super::latency::cycles(k, rs2, rows, cols, steps)
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

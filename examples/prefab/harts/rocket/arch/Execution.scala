@@ -40,6 +40,8 @@ class Execution(config: Params, commandsEnabled: Boolean) extends Module with Ha
     val timeResponse = Flipped(Decoupled(new UncachedResponse(access.memory)))
     val rocc         = Flipped(new RoCCIO(xLen, config.permission))
     val fault        = Flipped(new DmaFaultControl)
+    // Waiting for an interrupt with no memory access, time read or accelerator work left.
+    val idle         = Output(Bool())
   })
 
   val pipeline: Instance[RocketBB] = Instantiate(new RocketBB(
@@ -254,4 +256,5 @@ class Execution(config: Params, commandsEnabled: Boolean) extends Module with Ha
   when(retired.valid && !retired.exception && retired.insn(6, 0) === "h73".U &&
     retired.insn(31, 20) === CSRs.time.U && timeState === timeReady)(timeState := timeIdle)
   cpu.interruptReady                                                           := lsu.io.idle && timeState === timeIdle
+  io.idle                                                                      := cpu.wfi && lsu.io.idle && timeState === timeIdle && !io.rocc.busy
 }

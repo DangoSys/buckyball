@@ -230,6 +230,7 @@ dependencies = [
  "bebop-elf",
  "bebop-memory",
  "dynasmrt",
+ "libc",
  "prost",
  "prost-build",
  "prost-types",

@@ -295,10 +295,10 @@ def annotated(activity_rpt: str) -> dict:
     return share
 
 
-def power_entry(report_path: str) -> dict:
+def power_entry(power_report_dir: str) -> dict:
     """A Ball's, a thread's or a hart's power: PT reports from its instance,
     so the first row is it and every other row is under it."""
-    reports = Path(report_path).parent.parent / "power-reports"
+    reports = Path(power_report_dir)
     rows = power_rows((reports / "power_hierarchy.rpt").read_text())
     return {
         "status": "pass",
@@ -396,8 +396,8 @@ async def unit(ctx, repo: Path, kind: str, name: str, wanted: set, gate) -> dict
                     ),
                     "backends": backends,
                 }
-        if "area" in wanted:
-            # `bbdev dc --area`.
+        if wanted & {"area", "power"}:
+            # `bbdev dc --area`; power annotates its netlist.
             state, body = await run(
                 ctx, "dc.verilog", {**flow, "top": None, "from_area_workflow": True}
             )
@@ -433,11 +433,8 @@ async def unit(ctx, repo: Path, kind: str, name: str, wanted: set, gate) -> dict
                     ],
                 },
             )
-            # Its DC run is an area run too, when it got that far.
-            if "report_path" in body:
-                entry["area"] = parsed(unit_area_entry, body["report_path"])
             entry["power"] = (
-                parsed(power_entry, body["report_path"])
+                parsed(power_entry, body["power_report_dir"])
                 if state == "success"
                 else {"status": state, "error": body.get("error", "")}
             )
@@ -473,23 +470,8 @@ async def ball(
         "config": ball_config(json.loads(generated.read_text())),
     }
     flow = {"design": target["design"], "top": None, "target": selection}
-    if power:
-        # `bbdev dc --power --ball`: area, the UVM test's activity, then PT.
-        async with gate:
-            state, body = await run(
-                ctx, "dc.verilog", {**flow, "from_power_workflow": True}
-            )
-        failed = {"status": state, "error": body.get("error", "")}
-        entry["area"] = (
-            parsed(area_entry, body["report_path"]) if "report_path" in body else failed
-        )
-        entry["uvm"] = parsed(uvm_entry, body["uvm"]) if "uvm" in body else failed
-        entry["power"] = (
-            parsed(power_entry, body["report_path"]) if state == "success" else failed
-        )
-        return entry
-    if area:
-        # `bbdev dc --area --ball`.
+    if area or power:
+        # `bbdev dc --area --ball`; power annotates its netlist.
         async with gate:
             state, body = await run(
                 ctx, "dc.verilog", {**flow, "from_area_workflow": True}
@@ -499,6 +481,20 @@ async def ball(
             if state == "success"
             else {"status": state, "error": body.get("error", "")}
         )
+    if power:
+        # `bbdev dc --power --ball`: the UVM test's activity, then PT.
+        async with gate:
+            state, body = await run(
+                ctx, "dc.verilog", {**flow, "from_power_workflow": True}
+            )
+        failed = {"status": state, "error": body.get("error", "")}
+        entry["uvm"] = parsed(uvm_entry, body["uvm"]) if "uvm" in body else failed
+        entry["power"] = (
+            parsed(power_entry, body["power_report_dir"])
+            if state == "success"
+            else failed
+        )
+        return entry
     if uvm:
         # `bbdev uvm --run --ball`.
         async with gate:

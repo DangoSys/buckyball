@@ -18,6 +18,7 @@ class Loom(hartp: HartParam) extends Module {
   @public
   val io = IO(new Bundle {
     val interrupts = Input(new HartInterrupts)
+    val idle       = Output(Bool())
     val rocc       = Flipped(new RoCCIO(hartp.integer.xLen, hartp.privileged.permission))
     val memory     = Flipped(new MemCtrl(hartp.memory.dcache.tracking, hartp.memory.memoryAccess.walker))
     val fault      = Flipped(new DmaFaultControl)
@@ -29,6 +30,7 @@ class Loom(hartp: HartParam) extends Module {
     Instantiate(new Execution(hartp.execution(directAccelerator = true), localRocc = true))
   val memory:    Instance[MemorySystem] = Instantiate(new MemorySystem(hartp.memory, externalHome = true))
   execution.io.interrupts  := io.interrupts
+  io.idle                  := execution.io.idle
   execution.io.rocc.get <> io.rocc
   execution.io.workDrained := !io.rocc.busy
   execution.io.fault.get <> io.fault
@@ -36,7 +38,12 @@ class Loom(hartp: HartParam) extends Module {
   memory.io.memory <> execution.io.data
   memory.io.timeRequest <> execution.io.timeRequest
   execution.io.timeResponse <> memory.io.timeResponse
-  memory.io.commandAllowed := !io.rocc.busy
+  // An accelerator stalled on a DMA page fault has moved no data: the accesses of the handler,
+  // more privileged than the instruction, go on so it can resolve the fault; the interlock
+  // still orders them against the ranges the instruction declared. The program's own accesses
+  // wait, and take the fault's interrupt.
+  memory.io.commandAllowed := !io.rocc.busy || io.fault.fault.valid &&
+    execution.io.data.request.bits.privilege > io.fault.fault.bits.privilege
   memory.io.services <> io.memory
   io.uncached <> memory.io.uncached
   io.coherent <> memory.io.coherent

@@ -21,11 +21,14 @@ class Trap extends Bundle {
 /**
  * M/S/U architectural state, precise traps and physical memory permissions.
  *
- * A DMA page fault of the hart's accelerator is the local interrupt 16 (mip/mie/mideleg bit 16,
- * lowest priority), pending while the instruction is stalled. Two S-level custom CSRs serve it:
- * accfault (0x5c0) reads bit 63 stalled, bit 62 a store and bits 61:0 the virtual address; a
- * write retries the translation (bit 0 set) or fails the instruction (clear). accsatp (0xdc0,
- * read-only) is the satp the stalled instruction was issued under.
+ * A DMA page fault of a user accelerator instruction, while the hart runs that user address space,
+ * is the hart's own load (13) or store (15) page fault with the virtual address in tval, taken at
+ * the next instruction boundary: the OS resolves it in the process, and the return to that user
+ * address space retries the translation. Any other DMA page fault is the local interrupt 16
+ * (mip/mie/mideleg bit 16, lowest priority), pending while the instruction is stalled. Two
+ * S-level custom CSRs serve it: accfault (0x5c0) reads bit 63 stalled, bit 62 a store and bits
+ * 61:0 the virtual address; a write retries the translation (bit 0 set) or fails the instruction
+ * (clear). accsatp (0xdc0, read-only) is the satp the stalled instruction was issued under.
  */
 class PrivilegedIO(b: ModuleParam) extends Bundle {
   val p = b
@@ -48,7 +51,9 @@ class PrivilegedIO(b: ModuleParam) extends Bundle {
   val trap            = Flipped(Valid(new Trap))
   val returning       = Flipped(Valid(UInt(2.W)))
   val redirect        = Valid(UInt(64.W))
+  // The asynchronous trap the hart takes at an instruction boundary: its cause and tval.
   val interrupt       = Valid(UInt(64.W))
+  val interruptValue  = Output(UInt(64.W))
   val wake            = Output(Bool())
   val retired         = Input(Bool())
   val floating        = Flipped(Valid(UInt(5.W)))
@@ -122,10 +127,13 @@ class Privileged(b: ModuleParam) extends Module {
     status := status | (3.U(64.W) << 13)
   }
 
+  val userDmaFault = io.dmaFault.valid && io.dmaFault.bits.privilege === 0.U && privilege === 0.U &&
+    satp === io.dmaFault.bits.satp
+
   val pending = softwarePending |
     (io.interrupts.software.asUInt << 3) | (io.interrupts.timer.asUInt << 7) |
     (io.interrupts.external.asUInt << 11) | (io.interrupts.supervisorExternal.asUInt << 9) |
-    (io.dmaFault.valid.asUInt << 16)
+    ((io.dmaFault.valid && !userDmaFault).asUInt << 16)
 
   val enabled           = pending & mie
   val machineEnabled    = privilege < 3.U || status(3)
@@ -133,10 +141,15 @@ class Privileged(b: ModuleParam) extends Module {
   val eligible          = enabled & (Mux(machineEnabled, ~mideleg, 0.U(64.W)) |
     Mux(supervisorEnabled, mideleg, 0.U(64.W)))
   val interruptPriority = Seq(11, 3, 7, 9, 1, 5, 16)
-  io.interrupt.valid := eligible.orR
-  io.interrupt.bits  := BigInt("8000000000000000", 16).U |
-    PriorityMux(interruptPriority.map(i => eligible(i) -> i.U(64.W)) :+ (true.B -> 0.U(64.W)))
-  io.wake            := enabled.orR
+  io.interrupt.valid := userDmaFault || eligible.orR
+  io.interrupt.bits  := Mux(
+    userDmaFault,
+    Mux(io.dmaFault.bits.write, 15.U, 13.U),
+    BigInt("8000000000000000", 16).U |
+      PriorityMux(interruptPriority.map(i => eligible(i) -> i.U(64.W)) :+ (true.B -> 0.U(64.W)))
+  )
+  io.interruptValue  := Mux(userDmaFault, io.dmaFault.bits.address, 0.U)
+  io.wake            := userDmaFault || enabled.orR
   io.privilege       := privilege
   io.dataPrivilege   := Mux(status(17), status(12, 11), privilege)
   io.satp            := satp
@@ -262,8 +275,12 @@ class Privileged(b: ModuleParam) extends Module {
     }
   }
 
-  io.dmaResolve.valid := csr.commit && csr.write && !csr.illegal && csr.address === "h5c0".U
-  io.dmaResolve.bits  := writeData(0)
+  val faultWritten = csr.commit && csr.write && !csr.illegal && csr.address === "h5c0".U
+  val returnedUser = Mux(io.returning.bits === 3.U, status(12, 11) === 0.U, !status(8))
+  val userRetry    = io.returning.valid && returnedUser && io.dmaFault.valid &&
+    io.dmaFault.bits.privilege === 0.U && satp === io.dmaFault.bits.satp
+  io.dmaResolve.valid := faultWritten || userRetry
+  io.dmaResolve.bits  := !faultWritten || writeData(0)
   when(io.dmaResolve.valid)(assert(io.dmaFault.valid, "accfault written without a stalled DMA"))
 
   val supervisorTrap =

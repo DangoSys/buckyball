@@ -30,9 +30,13 @@ object rocketchip extends ScalaBuild {
 }
 object native extends ScalaBuild {
   override def sources = T.sources(gemminiRoot / os.RelPath("src/main/scala"), root / "arch" / "native")
-  // arch/native/ReservationStation.scala replaces the upstream one.
+  // arch/native/ReservationStation.scala, AccumulatorMem.scala and AccumulatorScale.scala replace the
+  // upstream ones.
   override def allSourceFiles = T {
-    super.allSourceFiles().filterNot(_.path == gemminiRoot / os.RelPath("src/main/scala/gemmini/ReservationStation.scala"))
+    super.allSourceFiles().filterNot(f =>
+      Seq("ReservationStation.scala", "AccumulatorMem.scala", "AccumulatorScale.scala")
+        .exists(name => f.path == gemminiRoot / os.RelPath(s"src/main/scala/gemmini/$name"))
+    )
   }
   override def resources = T.sources(gemminiRoot / os.RelPath("src/main/resources"))
   override def moduleDeps = Seq(rocketchip, thirdparty.midas_target_utils)

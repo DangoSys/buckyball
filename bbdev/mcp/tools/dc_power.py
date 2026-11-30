@@ -21,7 +21,8 @@ def register(mcp):
         device: str | None = None,
         hart: str | None = None,
     ) -> str:
-        """Run DC synthesis, design-owned activity simulation, and PrimeTime PX.
+        """Run design-owned activity simulation and PrimeTime PX on the netlist of
+        the latest DC area run, which must match the current RTL.
 
         Omit activity/activity_format for the normal rerun-and-measure flow.
         Supply both only as a debugging override.

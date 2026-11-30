@@ -89,15 +89,20 @@ unsafe fn dot16(
     let mut bias = _mm512_setzero_si512();
     for group in 0..k / 4 {
         let rows = &b[group * 4 * row_bytes..];
-        let bytes: [[u8; 4]; 16] = std::array::from_fn(|col| {
-            [
-                rows[col],
-                rows[row_bytes + col],
-                rows[2 * row_bytes + col],
-                rows[3 * row_bytes + col],
-            ]
-        });
-        let w = _mm512_loadu_si512(bytes.as_ptr().cast());
+        // Interleave four K rows so each VNNI lane holds all four bytes for one output column.
+        let load = |row: usize| {
+            let start = row * row_bytes;
+            _mm_loadu_si128(rows[start..start + 16].as_ptr().cast())
+        };
+        let (r0, r1, r2, r3) = (load(0), load(1), load(2), load(3));
+        let low01 = _mm_unpacklo_epi8(r0, r1);
+        let low23 = _mm_unpacklo_epi8(r2, r3);
+        let high01 = _mm_unpackhi_epi8(r0, r1);
+        let high23 = _mm_unpackhi_epi8(r2, r3);
+        let w = _mm512_castsi128_si512(_mm_unpacklo_epi16(low01, low23));
+        let w = _mm512_inserti32x4::<1>(w, _mm_unpackhi_epi16(low01, low23));
+        let w = _mm512_inserti32x4::<2>(w, _mm_unpacklo_epi16(high01, high23));
+        let w = _mm512_inserti32x4::<3>(w, _mm_unpackhi_epi16(high01, high23));
         // VNNI's first input is unsigned. Removing 128 * sum(weights) restores signed A.
         bias = dot(bias, _mm512_set1_epi8(-128), w);
         packed.push(w);
@@ -119,6 +124,39 @@ unsafe fn dot16(
             }
         }
         _mm512_storeu_si512(lanes.as_mut_ptr().cast(), acc);
+    }
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+#[test]
+fn packed_weight_columns_preserve_signed_dots_and_wrapping_accumulators() {
+    if !std::is_x86_feature_detected!("avx512vnni") {
+        return;
+    }
+    for (rows, k, tile_rows, row_bytes) in [(1, 64, 16, 16), (8, 16, 8, 32), (32, 64, 16, 32)] {
+        let a: Vec<u8> = (0..rows * k * row_bytes / 16)
+            .map(|i| (i * 37 + 128) as u8)
+            .collect();
+        let b: Vec<u8> = (0..k * row_bytes)
+            .map(|i| (i * 53 + i / row_bytes + 127) as u8)
+            .collect();
+        let mut actual = vec![i32::MAX - 7; rows * 16];
+        let mut expected = actual.clone();
+        for row in 0..rows {
+            for col in 0..16 {
+                for term in 0..k {
+                    let tile = if rows == 1 { term / 16 } else {
+                        row / tile_rows * (k / 16) * tile_rows + term / 16 * tile_rows + row % tile_rows
+                    };
+                    let x = i32::from(a[tile * row_bytes + term % 16] as i8);
+                    let y = i32::from(b[term * row_bytes + col] as i8);
+                    let sum = &mut expected[row * 16 + col];
+                    *sum = sum.wrapping_add(x * y);
+                }
+            }
+        }
+        unsafe { dot16(&a, &b, &mut actual, k, tile_rows, row_bytes) };
+        assert_eq!(actual, expected);
     }
 }
 

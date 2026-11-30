@@ -219,7 +219,7 @@ WORKFLOW_COMMANDS = {
             'Cold-load Bebop P2E workload. Args: "[--config <config>] (--device <device> | --hart'
             " <hart>) ((--model <model> | --bench <bench>) --os (baremetal | linux) | --test <name>)"
             " --bitstream <path> [--fpga-location"
-            " <N.X>] [--multi-fpga] [--wave] [--wave-start <cycle>] [--diff [--ddr-image <path>]] [--itrace]"
+            " <N.X>] [--wave] [--wave-start <cycle>] [--diff [--ddr-image <path>]] [--itrace]"
             ' [--mtrace] [--pmctrace] [--ctrace]"'
         ),
         "batch": (
@@ -243,7 +243,8 @@ WORKFLOW_COMMANDS = {
             " <design>/harts/<hart>)."
         ),
         "power": (
-            "Generate RTL, run design-owned power simulation, then run PrimeTime PX"
+            "Run design-owned power simulation, then PrimeTime PX on the netlist of the latest"
+            " dc --area run, which must match the current RTL,"
             ' under log/<timestamp>/<design>/<selection>/power. Args: "[--config'
             "  <config>] (--device <device> | --hart <hart>) [--top <module>] [--workload <built ELF"
             " name>] [--start-ns <ns>] [--end-ns <ns>] [--activity <file> --format"

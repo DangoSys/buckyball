@@ -13,10 +13,6 @@ fn full_tile(
     if out.len() < 4 || !known_bytes && !rhs.iter().flatten().all(|&x| i32::from(x as i8) == x) {
         return false;
     }
-    // Each dword contains four signed K values at the same output column.
-    let packed: [[u32; 16]; 4] = std::array::from_fn(|group| {
-        std::array::from_fn(|j| u32::from_le_bytes(std::array::from_fn(|i| rhs[group * 4 + i][j] as u8)))
-    });
     // All vector loads and stores cover a full row. Rebase signed activations
     // to unsigned bytes and subtract the product of the same bias and weights.
     unsafe {
@@ -30,7 +26,16 @@ fn full_tile(
             );
             sum
         };
-        let weights = packed.map(|g| _mm512_loadu_si512(g.as_ptr().cast()));
+        // At each output column, pack the low bytes of four successive K rows into one dword.
+        let weights: [__m512i; 4] = std::array::from_fn(|group| {
+            let row = |r: usize| _mm512_loadu_si512(rhs[group * 4 + r].as_ptr().cast());
+            let mask = _mm512_set1_epi32(255);
+            let a = _mm512_and_si512(row(0), mask);
+            let b = _mm512_slli_epi32::<8>(_mm512_and_si512(row(1), mask));
+            let c = _mm512_slli_epi32::<16>(_mm512_and_si512(row(2), mask));
+            let d = _mm512_slli_epi32::<24>(row(3));
+            _mm512_or_si512(_mm512_or_si512(a, b), _mm512_or_si512(c, d))
+        });
         let mut bias = _mm512_setzero_si512();
         for &v in &weights {
             bias = dot(bias, _mm512_set1_epi8(-128), v);

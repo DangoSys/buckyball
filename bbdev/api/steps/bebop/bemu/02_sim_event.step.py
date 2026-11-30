@@ -98,7 +98,7 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
         "--config",
         'build.rustflags=["-C", "target-cpu=native"]',
         "--config",
-        'profile.release.lto="thin"',
+        'profile.release.lto="fat"',
         "--config",
         "profile.release.codegen-units=1",
     ]

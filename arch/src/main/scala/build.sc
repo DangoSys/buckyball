@@ -17,36 +17,36 @@ import $file.mlp.{build => mlp_build}
 import $file.mlp.fetch.{build => mlp_fetch_build}
 import $file.tlp.{build => tlp_build}
 import $file.custom.{build => custom_build}
-import $file.custom.frontend.{build => custom_frontend_build}
+import $file.custom.semicouple.frontend.{build => custom_frontend_build}
 import $file.thread.acc.frontend.{build => thread_acc_frontend_build}
-import $file.custom.frontend.src.main.scala.boot.{build => custom_frontend_boot_build}
+import $file.custom.semicouple.frontend.src.main.scala.boot.{build => custom_frontend_boot_build}
 import $file.thread.acc.frontend.src.main.scala.boot.{build => thread_acc_frontend_boot_build}
-import $file.custom.frontend.src.main.scala.scheduler.{build => custom_frontend_scheduler_build}
+import $file.custom.semicouple.frontend.src.main.scala.scheduler.{build => custom_frontend_scheduler_build}
 import $file.thread.acc.frontend.src.main.scala.scheduler.{build => thread_acc_frontend_scheduler_build}
-import $file.custom.frontend.src.main.scala.scheduler.src.main.scala.bat.{build => custom_frontend_scheduler_bat_build}
+import $file.custom.semicouple.frontend.src.main.scala.scheduler.src.main.scala.bat.{build => custom_frontend_scheduler_bat_build}
 import $file.thread.acc.frontend.src.main.scala.scheduler.src.main.scala.bat.{build => thread_acc_frontend_scheduler_bat_build}
-import $file.custom.frontend.src.main.scala.scheduler.src.main.scala.rob.global.{build => custom_frontend_scheduler_rob_global_build}
+import $file.custom.semicouple.frontend.src.main.scala.scheduler.src.main.scala.rob.global.{build => custom_frontend_scheduler_rob_global_build}
 import $file.thread.acc.frontend.src.main.scala.scheduler.src.main.scala.rob.global.{build => thread_acc_frontend_scheduler_rob_global_build}
-import $file.custom.frontend.src.main.scala.scheduler.src.main.scala.scoreboard.{build => custom_frontend_scheduler_scoreboard_build}
+import $file.custom.semicouple.frontend.src.main.scala.scheduler.src.main.scala.scoreboard.{build => custom_frontend_scheduler_scoreboard_build}
 import $file.thread.acc.frontend.src.main.scala.scheduler.src.main.scala.scoreboard.{build => thread_acc_frontend_scheduler_scoreboard_build}
-import $file.custom.gpdomain.{build => custom_gpdomain_build}
+import $file.custom.semicouple.gpdomain.{build => custom_gpdomain_build}
 import $file.thread.acc.gpdomain.{build => thread_acc_gpdomain_build}
-import $file.custom.gpdomain.src.main.scala.execution.{build => custom_gpdomain_execution_build}
+import $file.custom.semicouple.gpdomain.src.main.scala.execution.{build => custom_gpdomain_execution_build}
 import $file.thread.acc.gpdomain.src.main.scala.execution.{build => thread_acc_gpdomain_execution_build}
-import $file.custom.gpdomain.src.main.scala.loader.{build => custom_gpdomain_loader_build}
+import $file.custom.semicouple.gpdomain.src.main.scala.loader.{build => custom_gpdomain_loader_build}
 import $file.thread.acc.gpdomain.src.main.scala.loader.{build => thread_acc_gpdomain_loader_build}
-import $file.custom.gpdomain.src.main.scala.memory.{build => custom_gpdomain_memory_build}
+import $file.custom.semicouple.gpdomain.src.main.scala.memory.{build => custom_gpdomain_memory_build}
 import $file.thread.acc.gpdomain.src.main.scala.memory.{build => thread_acc_gpdomain_memory_build}
-import $file.custom.memdomain.{build => custom_memdomain_build}
+import $file.custom.semicouple.memdomain.{build => custom_memdomain_build}
 import $file.thread.acc.memdomain.{build => thread_acc_memdomain_build}
 import $file.thread.acc.memdomain.src.main.scala.tomem.{build => thread_tomem_build}
-import $file.custom.memdomain.src.main.scala.bank_router.{build => custom_memdomain_bank_router_build}
+import $file.custom.semicouple.memdomain.src.main.scala.bank_router.{build => custom_memdomain_bank_router_build}
 import $file.thread.acc.memdomain.src.main.scala.bank_router.{build => thread_acc_memdomain_bank_router_build}
-import $file.custom.memdomain.src.main.scala.prm.{build => custom_memdomain_prm_build}
+import $file.custom.semicouple.memdomain.src.main.scala.prm.{build => custom_memdomain_prm_build}
 import $file.thread.acc.memdomain.src.main.scala.prm.{build => thread_acc_memdomain_prm_build}
-import $file.custom.memdomain.src.main.scala.tomem.{build => custom_memdomain_tomem_build}
-import $file.custom.memdomain.src.main.scala.tomem.src.main.scala.toddr.{build => custom_memdomain_tomem_toddr_build}
-import $file.custom.memdomain.src.main.scala.tomem.src.main.scala.tol1.{build => custom_memdomain_tomem_tol1_build}
+import $file.custom.semicouple.memdomain.src.main.scala.tomem.{build => custom_memdomain_tomem_build}
+import $file.custom.semicouple.memdomain.src.main.scala.tomem.src.main.scala.toddr.{build => custom_memdomain_tomem_toddr_build}
+import $file.custom.semicouple.memdomain.src.main.scala.tomem.src.main.scala.tol1.{build => custom_memdomain_tomem_tol1_build}
 import $file.tlp.controller.admission.{build => tlp_controller_admission_build}
 import $file.hart.execution.fpu.{build => hart_execution_fpu_build}
 import $file.hart.execution.instruction.{build => hart_execution_instruction_build}
@@ -64,15 +64,17 @@ import $file.tlp.tbus.{build => tlp_tbus_build}
 import $file.tlp.tbus.src.main.scala.router.{build => tlp_tbus_router_build}
 import $file.tlp.tss.{build => tlp_tss_build}
 import $file.tlp.shm.{build => tlp_shm_build}
-import $file.generic.ddr.{build => generic_ddr_build}
-import $file.generic.axi4.{build => generic_axi4_build}
-import $file.generic.axis.{build => generic_axis_build}
-import $file.generic.bank.{build => generic_bank_build}
-import $file.generic.cache.{build => generic_cache_build}
-import $file.generic.chi.{build => generic_chi_build}
-import $file.generic.coherence.{build => generic_coherence_build}
-import $file.generic.interlock.{build => generic_interlock_build}
-import $file.generic.spm.{build => generic_spm_build}
+import $file.generic.ip.ddr.{build => generic_ddr_build}
+import $file.generic.ip.axi4.{build => generic_axi4_build}
+import $file.generic.ip.axis.{build => generic_axis_build}
+import $file.generic.ip.bank.{build => generic_bank_build}
+import $file.generic.ip.cache.{build => generic_cache_build}
+import $file.generic.ip.chi.{build => generic_chi_build}
+import $file.generic.ip.coherence.{build => generic_coherence_build}
+import $file.generic.decoder.{build => generic_decoder_build}
+import $file.generic.ip.interlock.{build => generic_interlock_build}
+import $file.generic.ip.spm.{build => generic_spm_build}
+import $file.generic.meta.{build => generic_meta_build}
 import $file.thread.ant.{build => thread_ant_build}
 import $file.^.^.^.thirdparty.{build => thirdparty_build}
 
@@ -339,7 +341,13 @@ object generic extends Module {
   object coherence extends generic_coherence_build.Emitter {
     override def framework = library
   }
+  object decoder extends generic_decoder_build.Emitter {
+    override def framework = library
+  }
   object interlock extends generic_interlock_build.Emitter {
+    override def framework = library
+  }
+  object meta extends generic_meta_build.Emitter {
     override def framework = library
   }
   object spm extends generic_spm_build.Emitter {

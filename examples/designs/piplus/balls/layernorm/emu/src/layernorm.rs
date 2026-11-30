@@ -46,14 +46,20 @@ pub(crate) fn execute(xs1: u64, xs2: u64, ctx: &mut ExecContext) -> u64 {
             && param_base + if rms { lines + 1 } else { 2 * lines + 1 } <= bank_lines(),
         "layernorm: bank window exceeds capacity"
     );
-    let p = &ctx.banks[pbank(ctx, params)];
-    let gamma = p[param_base * 16..param_base * 16 + w * 4].as_chunks::<4>().0;
-    let beta = (!rms).then(|| {
-        p[(param_base + lines) * 16..(param_base + lines) * 16 + w * 4]
-            .as_chunks::<4>()
-            .0
-    });
-    let eps_at = (param_base + if rms { lines } else { 2 * lines }) * 16;
+    let params = &ctx.banks[pbank(ctx, params)][param_base * 16..];
+    let source = &ctx.banks[pbank(ctx, input)][in_base * 16..(in_base + rows * lines) * 16];
+    let result = normalize_rows(source, params, w, rms);
+    let destination = pbank(ctx, output);
+    ctx.banks[destination][out_base * 16..out_base * 16 + result.len()].copy_from_slice(&result);
+    0
+}
+
+/// Input and parameter windows both begin at their command's base bank row.
+fn normalize_rows(source: &[u8], p: &[u8], w: usize, rms: bool) -> Vec<u8> {
+    let lines = row_lines(w);
+    let gamma = p[..w * 4].as_chunks::<4>().0;
+    let beta = (!rms).then(|| p[lines * 16..lines * 16 + w * 4].as_chunks::<4>().0);
+    let eps_at = (if rms { lines } else { 2 * lines }) * 16;
     let eps = f32::from_le_bytes(p[eps_at..eps_at + 4].try_into().unwrap());
     assert!(
         eps.is_finite()
@@ -63,12 +69,10 @@ pub(crate) fn execute(xs1: u64, xs2: u64, ctx: &mut ExecContext) -> u64 {
                 .all(|v| f32::from_le_bytes(*v).is_finite()),
         "layernorm: a value not finite"
     );
-    let source = pbank(ctx, input);
-    let mut result = vec![0u8; rows * lines * 16];
+    let mut result = vec![0; source.len()];
     let inverse = 1.0 / w as f32;
-    for (row, dest) in result.chunks_exact_mut(lines * 16).enumerate() {
-        let at = (in_base + row * lines) * 16;
-        let x = ctx.banks[source][at..at + w * 4].as_chunks::<4>().0;
+    for (src, dest) in source.chunks_exact(lines * 16).zip(result.chunks_exact_mut(lines * 16)) {
+        let x = src[..w * 4].as_chunks::<4>().0;
         let read = |i: usize| f32::from_le_bytes(x[i]);
         let (mean, shifted) = super::latency::row_stats(w, rms, inverse, eps, read);
         let scale = 1.0 / shifted.sqrt();
@@ -83,9 +87,7 @@ pub(crate) fn execute(xs1: u64, xs2: u64, ctx: &mut ExecContext) -> u64 {
             *word = value.to_le_bytes();
         }
     }
-    let destination = pbank(ctx, output);
-    ctx.banks[destination][out_base * 16..out_base * 16 + result.len()].copy_from_slice(&result);
-    0
+    result
 }
 
 /// The cycles of the RTL (latency.rs), on the input rows and eps it reads.

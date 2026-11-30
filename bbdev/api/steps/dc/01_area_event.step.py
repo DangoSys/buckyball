@@ -3,6 +3,7 @@ import os
 import shlex
 import shutil
 import sys
+from pathlib import Path
 
 from motia import FlowContext, queue
 
@@ -13,12 +14,9 @@ if utils_path not in sys.path:
 scripts_path = os.path.join(os.path.dirname(__file__), "scripts")
 if scripts_path not in sys.path:
     sys.path.insert(0, scripts_path)
-scripts_path = os.path.join(os.path.dirname(__file__), "scripts")
-if scripts_path not in sys.path:
-    sys.path.insert(0, scripts_path)
 
 from utils.event_common import check_result, get_origin_trace_id
-from utils.path import get_buckyball_path
+from utils.path import design_output_root, get_buckyball_path
 from utils.stream_run import stream_run_logger_async
 from tapeout import get_tapeout_contract, write_run_tcl
 from steps.dc.scripts.report import area_report
@@ -29,7 +27,7 @@ config = {
     "description": "run Synopsys Design Compiler and area reports on prepared DC RTL",
     "flows": ["dc"],
     "triggers": [queue("dc.area")],
-    "enqueues": ["dc.sim"],
+    "enqueues": [],
 }
 
 
@@ -178,6 +176,25 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
             extra_fields["report_path"] = area_report(
                 report_context, origin_tid, report_dir, contract
             )
+            # The target's latest area run, which power annotates while it
+            # matches the RTL and synthesis inputs it was synthesized from.
+            Path(analysis_dir, "synthesis.sha256").write_text(
+                input_data["synthesis_digest"] + "\n"
+            )
+            link = (
+                Path(
+                    design_output_root(
+                        get_buckyball_path(),
+                        contract.design,
+                        selection=input_data["target"],
+                    )
+                )
+                / "dc-area"
+            )
+            temporary = link.with_name(".dc-area.tmp")
+            temporary.unlink(missing_ok=True)
+            temporary.symlink_to(analysis_dir)
+            temporary.replace(link)
         except (OSError, ValueError) as error:
             await check_result(
                 ctx,
@@ -190,21 +207,7 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
     await check_result(
         ctx,
         result.returncode,
-        continue_run=bool(input_data.get("from_power_workflow")),
+        continue_run=False,
         extra_fields=extra_fields,
         trace_id=origin_tid,
     )
-    if result.returncode == 0 and input_data.get("from_power_workflow"):
-        await ctx.enqueue(
-            {
-                "topic": "dc.sim",
-                "data": {
-                    **input_data,
-                    "area_dir": output_dir,
-                    "report_path": extra_fields["report_path"],
-                    "design": contract.design,
-                    "_trace_id": origin_tid,
-                    "target": input_data["target"],
-                },
-            }
-        )

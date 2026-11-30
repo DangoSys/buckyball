@@ -30,9 +30,9 @@ IP_DEFAULTS = {
     "fetch": "arch/src/main/scala/mlp/fetch/src/main/scala/configs/default.toml",
     "fpu": "arch/src/main/scala/hart/execution/fpu/src/main/scala/configs/default.toml",
     "controller": "arch/src/main/scala/tlp/controller/configs/default.toml",
-    "axi": "arch/src/main/scala/generic/axi4/configs/default.toml",
-    "requesters": "arch/src/main/scala/generic/coherence/configs/requesters.toml",
-    "ddr": "arch/src/main/scala/generic/ddr/configs/default.toml",
+    "axi": "arch/src/main/scala/generic/ip/axi4/configs/default.toml",
+    "requesters": "arch/src/main/scala/generic/ip/coherence/configs/requesters.toml",
+    "ddr": "arch/src/main/scala/generic/ip/ddr/configs/default.toml",
     "bootrom": "arch/src/main/scala/device/peripherals/bootrom/configs/default.toml",
     "clint": "arch/src/main/scala/device/peripherals/clint/configs/default.toml",
     "plic": "arch/src/main/scala/device/peripherals/plic/configs/default.toml",
@@ -65,7 +65,7 @@ def _reference(base: Path, value: str, slot: str | None) -> Path:
         if slot not in IP_DEFAULTS:
             _die(f"{base}: {slot!r} requires an explicit configuration path")
         # A thread's configuration lives under a `threads` directory, a hart's under `harts`.
-        acc = "thread/acc" if "threads" in base.parts else "custom"
+        acc = "thread/acc" if "threads" in base.parts else "custom/semicouple"
         return Path(__file__).resolve().parents[5] / IP_DEFAULTS[slot].format(acc=acc)
     return (base / value).resolve()
 

@@ -27,6 +27,7 @@ class SoloHart(hartp: HartParam, simp: SimParam) extends Module with HasHLink {
   val acc:  Instance[Acc]  = Instantiate(new Acc(hartp, accp, simp))
 
   loom.io.interrupts := hlink.interrupts(0)
+  hlink.idle         := loom.io.idle
   loom.io.rocc <> acc.io.rocc
   loom.io.memory <> acc.io.memory
   loom.io.fault <> acc.io.fault

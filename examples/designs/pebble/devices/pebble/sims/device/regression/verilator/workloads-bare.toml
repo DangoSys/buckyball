@@ -38,6 +38,8 @@ tests = [
   "pebble-hart0-ctest-tlb_sfence_remap_test-baremetal",
   "pebble-hart0-ctest-tlb_sv39_4k_alias_test-baremetal",
   "pebble-hart0-ctest-tlb_sv39_identity_test-baremetal",
+  "pebble-hart0-ctest-tlb_dma_dirty_fault_test-baremetal",
+  "pebble-hart0-ctest-tlb_dma_user_fault_test-baremetal",
   "pebble-hart0-ctest-tlb_sv39_nonidentity_test-baremetal",
   "pebble-pebble-mlirtest-linalg_mega_conv2d_k3_c16-baremetal",
   "pebble-pebble-mlirtest-hart_mega_conv2d_s2_depthwise_s2-baremetal",
