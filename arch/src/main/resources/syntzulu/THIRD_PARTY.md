@@ -59,7 +59,7 @@ This file is an exception to the ISC license used for the rest of the SERV core.
 - `sim/tb/servant_tb.v`
 - `sim/tb/uart_decoder.v`
 
-`new_servant.v` adapts upstream `servant.v`. `new_service.v` derives from upstream `service.v`, with SYNtzulu-specific additions. 
+`new_servant.v` adapts upstream `servant.v`. `new_service.v` derives from upstream `service.v`, with SYNtzulu-specific additions.
 `servant_slow_timer.v` adapts the Servant timer structure. The testbenches contain SYNtzulu-specific additions. `servant_arbiter.v` and `servant_ram.v` match SERV 1.2.1; `uart_decoder.v` matches the upstream decoder.
 
 This list does not assign the SERV license to the entire `rtl/servant/` directory: that directory also contains SYNtzulu-specific logic and components with other licenses.

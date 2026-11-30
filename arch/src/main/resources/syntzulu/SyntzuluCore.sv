@@ -1,30 +1,30 @@
 `define BRAM
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 08.11.2022 11:18:47
-// Design Name: 
+// Design Name:
 // Module Name: BRAM_singlePort_readFirst
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
 module BRAM_singlePort_readFirst #(
   parameter RAM_WIDTH = 4,                  // Specify RAM data width
   parameter RAM_DEPTH = 64,                  // Specify RAM depth (number of entries)
-  parameter RAM_PERFORMANCE = "HIGH_PERFORMANCE", // Select "HIGH_PERFORMANCE" or "LOW_LATENCY" 
+  parameter RAM_PERFORMANCE = "HIGH_PERFORMANCE", // Select "HIGH_PERFORMANCE" or "LOW_LATENCY"
   parameter INIT_FILE = ""                       // Specify name/location of RAM initialization file if using one (leave blank if not)
 )
 (
@@ -37,7 +37,7 @@ module BRAM_singlePort_readFirst #(
   input enb,                            // Port B RAM Enable, for additional power savings, disable port when not in use
   input rst,                           // Port A and B output reset (does not affect memory contents)
   input regceb,                         // Port B output register enable
-  
+
   output [RAM_WIDTH-1:0] doutb                   // Port B RAM output data
     );
 
@@ -106,13 +106,13 @@ module BRAM_singlePort_readFirst #(
       for (clogb2=0; depth>0; clogb2=clogb2+1)
         depth = depth >> 1;
   endfunction
-							
+
 endmodule
 
 module SPRAM_singlePort_readFirst #(
   parameter RAM_WIDTH = 4,                  // Specify RAM data width
   parameter RAM_DEPTH = 64,                  // Specify RAM depth (number of entries)
-  parameter RAM_PERFORMANCE = "HIGH_PERFORMANCE", // Select "HIGH_PERFORMANCE" or "LOW_LATENCY" 
+  parameter RAM_PERFORMANCE = "HIGH_PERFORMANCE", // Select "HIGH_PERFORMANCE" or "LOW_LATENCY"
   parameter INIT_FILE = ""                       // Specify name/location of RAM initialization file if using one (leave blank if not)
 )
 (
@@ -125,39 +125,39 @@ module SPRAM_singlePort_readFirst #(
   input enb,                            // Port B RAM Enable, for additional power savings, disable port when not in use
   input rst,                           // Port A and B output reset (does not affect memory contents)
   input regceb,                         // Port B output register enable
-  
+
   output [RAM_WIDTH-1:0] doutb                   // Port B RAM output data
     );
 
-`ifdef BRAM                     // Condition check for macro 
-   
+`ifdef BRAM                     // Condition check for macro
+
 	BRAM_singlePort_readFirst #(
-	  RAM_WIDTH,                  
-	  RAM_DEPTH,                  
-	  RAM_PERFORMANCE, 
-	  INIT_FILE                      
+	  RAM_WIDTH,
+	  RAM_DEPTH,
+	  RAM_PERFORMANCE,
+	  INIT_FILE
 	)
 		bram
 	(
-	  addra,  
-	  addrb, 
-	  dina,   
+	  addra,
+	  addrb,
+	  dina,
 	  clk,
 	  wea,
 	  ena,
 	  enb,
-	  rst, 
-	  regceb, 
-	  doutb 
+	  rst,
+	  regceb,
+	  doutb
 		);
 	initial $display("defined");
 
 `else
- 		
+
   wire [13:0] addr;
-  assign addr = wea?{{(14-clogb2(RAM_DEPTH-1)){1'b0}},addra}:{{(14-clogb2(RAM_DEPTH-1)){1'b0}},addrb};	
-	
-  wire [RAM_WIDTH-1:0] doutb_int; 
+  assign addr = wea?{{(14-clogb2(RAM_DEPTH-1)){1'b0}},addra}:{{(14-clogb2(RAM_DEPTH-1)){1'b0}},addrb};
+
+  wire [RAM_WIDTH-1:0] doutb_int;
 
   SB_SPRAM256KA spram
   (
@@ -172,16 +172,16 @@ module SPRAM_singlePort_readFirst #(
     .POWEROFF(1'b1),
     .DATAOUT(doutb_int)
   );
-	
-  reg [RAM_WIDTH-1:0] doutb_reg;	
+
+  reg [RAM_WIDTH-1:0] doutb_reg;
   always @(posedge clk)
 	doutb_reg <= doutb_int;
 
-  assign doutb = doutb_reg;	
+  assign doutb = doutb_reg;
 
   initial $display("not defined");
 
-`endif 
+`endif
 
   //  The following function calculates the address width based on specified RAM depth
   function integer clogb2;
@@ -194,23 +194,23 @@ endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 28.10.2022 17:15:24
-// Design Name: 
+// Design Name:
 // Module Name: accumulator
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 // This code implements a parameterizable subtractor followed by multiplier which will be packed into DSP Block
@@ -229,11 +229,11 @@ input signed [SIZEIN-1:0] b,  // 2nd input to pre-subtractor
 //input signed [SIZEIN-1:0] c,  // multiplier input
 output signed [2*SIZEIN-1:0] presubmult_out
 );
-    
+
 
 
 // Declare registers for intermediate values
-reg signed [SIZEIN-1:0] a_reg, b_reg; 
+reg signed [SIZEIN-1:0] a_reg, b_reg;
 //reg signed [SIZEIN-1:0]c_reg;
 reg signed [SIZEIN:0]   add_reg;
 //reg signed [2*SIZEIN:0] m_reg;
@@ -263,37 +263,37 @@ always @(posedge clk)
     if (ce3)
         if(clear_and_go)
             p_reg <= add_reg;
-        else    
+        else
             p_reg   <= p_reg + add_reg;
   end
 
-assign presubmult_out = p_reg;    
-    
+assign presubmult_out = p_reg;
+
 
 endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 28.10.2022 16:14:22
-// Design Name: 
+// Design Name:
 // Module Name: adder_simd
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
-// This module describes SIMD Inference 
+// This module describes SIMD Inference
 // 4 small adders can be packed into signle DSP block
 
 // Note : SV constructs are used, Compile this with System Verilog Mode
@@ -315,43 +315,43 @@ module adder_simd
     );
 
 
-                   
+
 integer i;
 logic signed [W-1:0] a_r [N-1:0];
 logic signed [W-1:0] b_r [N-1:0];
 
 always @ (posedge clk)
      if(en)
-      begin 
+      begin
       a_r[0] <= a_0;
       b_r[0] <= b_0;
       out_0 <= a_r[0] + b_r[0];
       a_r[1] <= a_1;
       b_r[1] <= b_1;
       out_1 <= a_r[1] + b_r[1];
-      end   
+      end
 
 endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 03.11.2022 10:58:43
-// Design Name: 
+// Design Name:
 // Module Name: fifo
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 module bram_fifo#(
@@ -402,7 +402,7 @@ always @(posedge clk)
         wr_cnt <= 0;
 	`ifdef CONFIGURABILITY
 	else if(clear_counter)
-			wr_cnt <= 0;	
+			wr_cnt <= 0;
 	`endif
 		else if(wren)
 		    if(wr_cnt < DEPTH-1)
@@ -414,7 +414,7 @@ BRAM_singlePort_readFirst
 #(
   .RAM_WIDTH(DATA_WIDTH),          // Specify RAM data width
   .RAM_DEPTH(DEPTH),               // Specify RAM depth (number of entries)
-  .RAM_PERFORMANCE("LOW_LATENCY"), // Select "HIGH_PERFORMANCE" or "LOW_LATENCY" 
+  .RAM_PERFORMANCE("LOW_LATENCY"), // Select "HIGH_PERFORMANCE" or "LOW_LATENCY"
   .INIT_FILE("")                   // Specify name/location of RAM initialization file if using one (leave blank if not)
   )
 fifo_ram
@@ -428,7 +428,7 @@ fifo_ram
   .enb(rden),                      // Port B RAM Enable, for additional power savings, disable port when not in use
   .rst(rst),                       // Port A and B output reset (does not affect memory contents)
   .regceb(1'b1),                   // Port B output register enable
-  
+
   .doutb(stored_value)              // Port B RAM output data
     );
 
@@ -441,36 +441,36 @@ fifo_ram
 // |_|\___/ \__, | |_____ //
 //          |___/         //
 ////////////////////////////
-   
+
 //  The following function calculates the address width based on specified RAM depth
 function integer clogb2;
   input integer depth;
     for (clogb2=0; depth>0; clogb2=clogb2+1)
       depth = depth >> 1;
-endfunction   
+endfunction
 
 endmodule
 
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 03.11.2022 12:02:52
-// Design Name: 
+// Design Name:
 // Module Name: conv
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -484,11 +484,11 @@ module conv
     input clk, rst, en, acc_clear_and_go, acc_clear,
     input signed [WEIGHTS*DATA_WIDTH-1:0] weights_in,
     input [WEIGHTS-1:0] spikes,
-    
+
     output [2*(DATA_WIDTH+1)-1:0] out,
     output valid
     );
-    
+
 localparam SUM = WEIGHTS/2;
 localparam PIPE = 5; // pipeline stages
 
@@ -512,23 +512,23 @@ always @(posedge clk)
         end
 
 // weights sorting
-wire signed [DATA_WIDTH-1:0] weights_a [SUM-1:0]; 
-wire signed [DATA_WIDTH-1:0] weights_b [SUM-1:0];  
+wire signed [DATA_WIDTH-1:0] weights_a [SUM-1:0];
+wire signed [DATA_WIDTH-1:0] weights_b [SUM-1:0];
 assign weights_a[0] = weights[2];
 assign weights_a[1] = weights[3];
 assign weights_b[0] = weights[0];
 assign weights_b[1] = weights[1];
 // spike sorting (no that one)
-wire [DATA_WIDTH-1:0] spike_a [SUM-1:0]; 
-wire [DATA_WIDTH-1:0] spike_b [SUM-1:0]; 
-assign spike_a[1] = {(DATA_WIDTH){spikes[WEIGHTS-1]}};     
-assign spike_a[0] = {(DATA_WIDTH){spikes[WEIGHTS-2]}};     
-assign spike_b[1] = {(DATA_WIDTH){spikes[WEIGHTS-3]}};     
-assign spike_b[0] = {(DATA_WIDTH){spikes[WEIGHTS-4]}};     
+wire [DATA_WIDTH-1:0] spike_a [SUM-1:0];
+wire [DATA_WIDTH-1:0] spike_b [SUM-1:0];
+assign spike_a[1] = {(DATA_WIDTH){spikes[WEIGHTS-1]}};
+assign spike_a[0] = {(DATA_WIDTH){spikes[WEIGHTS-2]}};
+assign spike_b[1] = {(DATA_WIDTH){spikes[WEIGHTS-3]}};
+assign spike_b[0] = {(DATA_WIDTH){spikes[WEIGHTS-4]}};
 
 // conv(weights*spike)
-wire [DATA_WIDTH-1:0] anded_weights_a [SUM-1:0];     
-wire [DATA_WIDTH-1:0] anded_weights_b [SUM-1:0];     
+wire [DATA_WIDTH-1:0] anded_weights_a [SUM-1:0];
+wire [DATA_WIDTH-1:0] anded_weights_b [SUM-1:0];
 assign anded_weights_a[0] = weights_a[0] & spike_a[0];
 assign anded_weights_a[1] = weights_a[1] & spike_a[1];
 assign anded_weights_b[0] = weights_b[0] & spike_b[0];
@@ -560,32 +560,32 @@ acc
 clk,en_shift[1],en_shift[2],en_shift[3],rst,acc_clear_and_go,acc_clear,double_adder_out[0],double_adder_out[1],acc_out
 );
 
-            
+
 // output assignment
 assign valid = en_shift[PIPE-1];
-assign out = valid? acc_out:0;    
+assign out = valid? acc_out:0;
 
 endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 03.11.2022 14:26:36
-// Design Name: 
+// Design Name:
 // Module Name: integrator
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -596,16 +596,16 @@ module integrator #(parameter WIDTH = 25)
     input [13:0] decay,
     input [WIDTH-1:0] stimolo,
     input [WIDTH-1:0] threshold,
-    
+
     output valid,
     output spike,
     output [WIDTH-1:0] output_new
     );
 
 localparam P_SIZE = WIDTH+13;
-    
-reg signed [WIDTH-1:0] r_output_old;  
-reg signed [13:0] r_decay; 
+
+reg signed [WIDTH-1:0] r_output_old;
+reg signed [13:0] r_decay;
 reg signed [P_SIZE-1:0] p;
 reg signed [WIDTH-1:0] p_shift;
 reg signed [WIDTH-1:0] r_stimolo[2:0];
@@ -627,7 +627,7 @@ always @(posedge clk)
         comparator_in <= 0;
          for(i=0;i<4;i=i+1)
             r_threshold[i] <= 0;
-        
+
         for(i=0;i<3;i=i+1)
             r_stimolo[i] <= 0;
     end
@@ -637,54 +637,54 @@ always @(posedge clk)
         r_decay <= decay;
         r_stimolo[0] <= stimolo;
         r_threshold[0] <= threshold;
-        
+
         en_shift[1] <= en_shift[0];
         p <= r_output_old*r_decay;
         r_stimolo[1] <= r_stimolo[0];
         r_threshold[1] <= r_threshold[0];
-        
+
         en_shift[2] <= en_shift[1];
         if(p[P_SIZE-1]) begin
-            supporto_1 = ~p+1'b1;            
+            supporto_1 = ~p+1'b1;
             supporto_2 = supporto_1[P_SIZE-1:12];
             p_shift <= ~supporto_2+1'b1;
         end
         else
             p_shift <= p[P_SIZE-1:12];
-        
+
         r_stimolo[2] <= r_stimolo[1];
         r_threshold[2] <= r_threshold[1];
-        
+
         en_shift[3] <= en_shift[2];
         comparator_in <= p_shift + r_stimolo[2];
         r_threshold[3] <= r_threshold[2];
     end
 
-assign spike = (comparator_in >= r_threshold[3]) & detection? 1'b1 : 1'b0; 
-assign output_new = spike? 0 : comparator_in;     
+assign spike = (comparator_in >= r_threshold[3]) & detection? 1'b1 : 1'b0;
+assign output_new = spike? 0 : comparator_in;
 assign valid = en_shift[3];
-    
+
 endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 03.11.2022 14:26:36
-// Design Name: 
+// Design Name:
 // Module Name: integrator
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -694,7 +694,7 @@ module integrator_and_fifo #(parameter DEPTH = 256, parameter WIDTH = 25)
     input [13:0] decay,
     input [WIDTH-1:0] stimolo,
     input [WIDTH-1:0] threshold,
-    
+
     output valid,
     output spike,
     output [WIDTH-1:0] output_new
@@ -702,11 +702,11 @@ module integrator_and_fifo #(parameter DEPTH = 256, parameter WIDTH = 25)
 		,input clear_counter
 	`endif
     );
-    
+
     wire [WIDTH-1:0] output_old;
-    
+
     // FIFO
-    bram_fifo #( .DATA_WIDTH(WIDTH), .DEPTH(DEPTH) ) fifo_i (.clk(clk),.rst(rst),.DI(output_new),.rden(en),.wren(valid),.DO(output_old) `ifdef CONFIGURABILITY , .clear_counter(clear_counter) `endif); 
+    bram_fifo #( .DATA_WIDTH(WIDTH), .DEPTH(DEPTH) ) fifo_i (.clk(clk),.rst(rst),.DI(output_new),.rden(en),.wren(valid),.DO(output_old) `ifdef CONFIGURABILITY , .clear_counter(clear_counter) `endif);
     // wait fifo output
     reg en_d;
     reg [WIDTH-1:0] stimolo_d;
@@ -715,43 +715,43 @@ module integrator_and_fifo #(parameter DEPTH = 256, parameter WIDTH = 25)
             en_d <= 0;
             stimolo_d <= 0;
          end
-        else begin 
+        else begin
             en_d <= en;
             if(en)
                 stimolo_d <= stimolo;
         end
     // INTEGRATOR
     integrator #(.WIDTH(WIDTH)) integrator_i (clk, rst, en_d, detection,output_old,decay,stimolo_d,threshold,valid,spike,output_new);
-    
+
 
     endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 03.04.2023 11:05:04
-// Design Name: 
+// Design Name:
 // Module Name: layer_lp
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
 module layer_lp
     #(
     parameter WIDTH = 25,
-    parameter NEURON = 256,   
+    parameter NEURON = 256,
 	parameter LAYERS = 4,
     parameter WEIGHTS_FILE_1 = "weights_1.txt",
 	parameter WEIGHTS_FILE_2 = "weights_2.txt",
@@ -778,7 +778,7 @@ module layer_lp
 
 	input [clogb2(WEIGHT_DEPTH-1)-1:0] weight_rd_addr,
 	input acc_clear, acc_clear_and_go,
-	output convolution_pipe_full,    
+	output convolution_pipe_full,
 	input [clogb2(LAYERS-1)-1:0] layer_id,
 
     output valid,
@@ -787,7 +787,7 @@ module layer_lp
     output reg valid_potential,
     output signed [WIDTH-1:0] neuron_lp_voltage,
 	output integrated_neuron,
-    
+
     input [7:0] weight_mem_L1_wren,
     input [clogb2(WEIGHT_DEPTH-1)-1:0] weight_mem_L1_wr_addr,
     input [16-1:0] weight_mem_L1_data_in,
@@ -812,18 +812,18 @@ assign weight_debug = weight_rd_addr[7:0];//weights_out_1[7:0];
 //  \ V  V /  __/ | (_| | | | | |_  | | | | | |  __/ | | | | | //
 //   \_/\_/ \___|_|\__, |_| |_|\__| |_| |_| |_|\___|_| |_| |_| //
 //                 |___/                                       //
-/////////////////////////////////////////////////////////////////   
+/////////////////////////////////////////////////////////////////
 
-localparam WEIGHT = 8;  
+localparam WEIGHT = 8;
 
-wire [15:0] weights_out_1;   
-wire [15:0] weights_out_2;   
+wire [15:0] weights_out_1;
+wire [15:0] weights_out_2;
 
 SPRAM_singlePort_readFirst
 #(
   .RAM_WIDTH(16),                  // Specify RAM data width
   .RAM_DEPTH(WEIGHT_DEPTH),             // Specify RAM depth (number of entries)
-  .RAM_PERFORMANCE("HIGH_PERFORMANCE"), // Select "HIGH_PERFORMANCE" or "LOW_LATENCY" 
+  .RAM_PERFORMANCE("HIGH_PERFORMANCE"), // Select "HIGH_PERFORMANCE" or "LOW_LATENCY"
   .INIT_FILE(WEIGHTS_FILE_1)             // Specify name/location of RAM initialization file if using one (leave blank if not)
   )
 weight_mem_1
@@ -840,7 +840,7 @@ weight_mem_1
   .rst(rst),                       // Port A and B output reset (does not affect memory contents)
   //.regcea(1'b1),                   // Port A output register enable
   .regceb(1'b1),                   // Port B output register enable
-  
+
   //.douta(weights_mem_ctrl_ext_1),    // Port B RAM output data
   .doutb(weights_out_1)              // Port B RAM output data
     );
@@ -849,7 +849,7 @@ SPRAM_singlePort_readFirst
 #(
   .RAM_WIDTH(16),                  // Specify RAM data width
   .RAM_DEPTH(WEIGHT_DEPTH),             // Specify RAM depth (number of entries)
-  .RAM_PERFORMANCE("HIGH_PERFORMANCE"), // Select "HIGH_PERFORMANCE" or "LOW_LATENCY" 
+  .RAM_PERFORMANCE("HIGH_PERFORMANCE"), // Select "HIGH_PERFORMANCE" or "LOW_LATENCY"
   .INIT_FILE(WEIGHTS_FILE_2)             // Specify name/location of RAM initialization file if using one (leave blank if not)
   )
 weight_mem_2
@@ -866,7 +866,7 @@ weight_mem_2
   .rst(rst),                       // Port A and B output reset (does not affect memory contents)
   //.regcea(1'b1),                   // Port A output register enable
   .regceb(1'b1),                   // Port B output register enable
-  
+
   //.douta(weights_mem_ctrl_ext_2),    // Port B RAM output data
   .doutb(weights_out_2)              // Port B RAM output data
     );
@@ -902,7 +902,7 @@ conv
     .clk(clk), .rst(rst), .en(en), .acc_clear_and_go(acc_clear_and_go), .acc_clear(acc_clear),
     .weights_in(weights),
     .spikes(spike_in),
-    
+
     .out(stimulus),
     .valid(convolution_pipe_full)
     );
@@ -921,7 +921,7 @@ conv
 //                                          //
 //////////////////////////////////////////////
 
-neuron_lp 
+neuron_lp
     #(.DEPTH(NEURON),.WIDTH(WIDTH),.WEIGHT(WEIGHT),.LAYERS(LAYERS))
  neuron_lp_i
     (
@@ -929,10 +929,10 @@ neuron_lp
     .current_decay_1(current_decay_1), .voltage_decay_1(voltage_decay_1), .threshold_1(threshold_1),
     .current_decay_2(current_decay_2), .voltage_decay_2(voltage_decay_2), .threshold_2(threshold_2),
 	.current_decay_3(current_decay_3), .voltage_decay_3(voltage_decay_3), .threshold_3(threshold_3),
-    .current_decay_4(current_decay_4), .voltage_decay_4(voltage_decay_4), .threshold_4(threshold_4),    
+    .current_decay_4(current_decay_4), .voltage_decay_4(voltage_decay_4), .threshold_4(threshold_4),
 	.synaptic_current(stimulus),
     .layer_id(layer_id),
-    
+
     .valid(valid),
     .spike_p(spike_out),
     .active_group(active_group_out),
@@ -949,13 +949,13 @@ neuron_lp
 // |_|\___/ \__, | |_____ //
 //          |___/         //
 ////////////////////////////
-   
+
 //  The following function calculates the address width based on specified RAM depth
 function integer clogb2;
   input integer depth;
     for (clogb2=0; depth>0; clogb2=clogb2+1)
       depth = depth >> 1;
-endfunction      
+endfunction
 
 function integer max;
   input integer a,b;
@@ -963,30 +963,30 @@ function integer max;
       max = a;
     else
       max = b;
-endfunction 
-    
+endfunction
+
 endmodule
 
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 03.04.2023 12:53:59
-// Design Name: 
+// Design Name:
 // Module Name: neuron_lp
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -1003,7 +1003,7 @@ module neuron_lp#(parameter DEPTH = 256, parameter WIDTH = 25, parameter WEIGHT 
     input [WIDTH-1:0] threshold_4,
     input [2*(WEIGHT+1)-1:0] synaptic_current,
     input [clogb2(LAYERS-1)-1:0] layer_id,
-    
+
     output valid,
     output [1:0] spike_p,
     output active_group,
@@ -1016,19 +1016,19 @@ localparam CURRENT_WIDTH = 2*(WEIGHT+1);
 wire [13:0] current_decay, voltage_decay;
 wire [WIDTH-1:0] threshold;
 
-assign current_decay = layer_id == 0 ? current_decay_1: 
+assign current_decay = layer_id == 0 ? current_decay_1:
 					   layer_id == 1 ? current_decay_2:
-					   layer_id == 2 ? current_decay_3: 
+					   layer_id == 2 ? current_decay_3:
 					   				   current_decay_4;
 
-assign voltage_decay = layer_id == 0 ? voltage_decay_1: 
+assign voltage_decay = layer_id == 0 ? voltage_decay_1:
 					   layer_id == 1 ? voltage_decay_2:
-					   layer_id == 2 ? voltage_decay_3: 
+					   layer_id == 2 ? voltage_decay_3:
 					   				   voltage_decay_4;
 
-assign threshold     = layer_id == 0 ? threshold_1: 
+assign threshold     = layer_id == 0 ? threshold_1:
 					   layer_id == 1 ? threshold_2:
-					   layer_id == 2 ? threshold_3: 
+					   layer_id == 2 ? threshold_3:
 					   			       threshold_4;
 
 `ifdef CONFIGURABILITY
@@ -1044,12 +1044,12 @@ wire [WIDTH-1:0] current;
 wire [WIDTH-1:0] synaptic_current_ext;
 wire spike_s;
 //assign synaptic_current_ext = {{(WIDTH-CURRENT_WIDTH-7){synaptic_current[CURRENT_WIDTH-1]}},synaptic_current,{(7){1'b0}}};
-    
-//integrator_and_fifo #(.DEPTH(DEPTH), .WIDTH(WIDTH)) Current_i (clk, rst, en, 1'b0, current_decay,synaptic_current_ext,threshold,current_ready,current_spike, current);   
-//integrator_and_fifo #(.DEPTH(DEPTH), .WIDTH(WIDTH)) Voltage_i (clk, rst, current_ready, 1'b1, voltage_decay,current,threshold,voltage_ready,spike_s,voltage);   
-integrator_and_fifo #(.DEPTH(DEPTH), .WIDTH(WIDTH)) Voltage_i (clk, rst, en, 1'b1, voltage_decay,synaptic_current,threshold,voltage_ready,spike_s,voltage `ifdef CONFIGURABILITY , clear_counter `endif);   
-s2p #(2) s2p_i (clk, rst, voltage_ready, spike_s, spike_p, valid, active_group);    
-   
+
+//integrator_and_fifo #(.DEPTH(DEPTH), .WIDTH(WIDTH)) Current_i (clk, rst, en, 1'b0, current_decay,synaptic_current_ext,threshold,current_ready,current_spike, current);
+//integrator_and_fifo #(.DEPTH(DEPTH), .WIDTH(WIDTH)) Voltage_i (clk, rst, current_ready, 1'b1, voltage_decay,current,threshold,voltage_ready,spike_s,voltage);
+integrator_and_fifo #(.DEPTH(DEPTH), .WIDTH(WIDTH)) Voltage_i (clk, rst, en, 1'b1, voltage_decay,synaptic_current,threshold,voltage_ready,spike_s,voltage `ifdef CONFIGURABILITY , clear_counter `endif);
+s2p #(2) s2p_i (clk, rst, voltage_ready, spike_s, spike_p, valid, active_group);
+
 ////////////////////////////
 //  _               ____  //
 // | | ___   __ _  |___ \ //
@@ -1058,49 +1058,49 @@ s2p #(2) s2p_i (clk, rst, voltage_ready, spike_s, spike_p, valid, active_group);
 // |_|\___/ \__, | |_____ //
 //          |___/         //
 ////////////////////////////
-   
+
 //  The following function calculates the address width based on specified RAM depth
 function integer clogb2;
   input integer depth;
     for (clogb2=0; depth>0; clogb2=clogb2+1)
       depth = depth >> 1;
-endfunction     
+endfunction
 
 endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 03.04.2023 11:05:04
-// Design Name: 
+// Design Name:
 // Module Name: snn_lp
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
-module snn_lp 
+module snn_lp
 #(
     // neuron arithmetic
     parameter WIDTH = 26,
-	// 
+	//
 	parameter MAX_SYNAPSES  = 256,
 	parameter MAX_NEURONS = 256,
 	parameter LAYERS = 4,
     // weight mem 1
-    parameter INPUT_SPIKE_1 = 128, 
-    parameter NEURON_1 = 64,   
+    parameter INPUT_SPIKE_1 = 128,
+    parameter NEURON_1 = 64,
     parameter WEIGHTS_FILE_1 = "weights_1.txt",
     parameter [13:0] current_decay_1 = 4096 - 4096,
     parameter [13:0] voltage_decay_1 = 4096 - 415,
@@ -1113,8 +1113,8 @@ module snn_lp
     parameter [13:0] voltage_decay_2 = 4096 - 424,
     parameter [WIDTH-1:0]  threshold_2 = 6,
     // weight mem 3
-    parameter INPUT_SPIKE_3 = 128, 
-    parameter NEURON_3 = 256,   
+    parameter INPUT_SPIKE_3 = 128,
+    parameter NEURON_3 = 256,
     parameter WEIGHTS_FILE_3 = "weights_3.txt",
     parameter [13:0] current_decay_3 = 4096 - 4096,
     parameter [13:0] voltage_decay_3 = 4096 - 415,
@@ -1126,7 +1126,7 @@ module snn_lp
     parameter [13:0] current_decay_4 = 4096 - 4096,
     parameter [13:0] voltage_decay_4 = 4096 - 424,
     parameter [WIDTH-1:0]  threshold_4 = 6,
-    
+
     parameter WEIGHT_DEPTH_12 = 8192,
     parameter WEIGHT_DEPTH_34 = 8192
 )
@@ -1139,7 +1139,7 @@ module snn_lp
     input active_group_in,
 
     // output
-    output valid,	
+    output valid,
 	output valid_spike,
     output [3:0] spike_out,
 	output integrated_neuron,
@@ -1180,8 +1180,8 @@ module snn_lp
 	input wire [3:0] i_spike_mem_dat,
 
 	// # layers and channels
-	input wire [clogb2(MAX_SYNAPSES-1)-1:0] snn_input_channels, 
-	input wire [clogb2(MAX_NEURONS-1)-1:0] neuron_1, neuron_2, neuron_3, neuron_4, 
+	input wire [clogb2(MAX_SYNAPSES-1)-1:0] snn_input_channels,
+	input wire [clogb2(MAX_NEURONS-1)-1:0] neuron_1, neuron_2, neuron_3, neuron_4,
 	input wire [2:0] layers,
 
 	// output buffer access
@@ -1192,7 +1192,7 @@ module snn_lp
 
 localparam LAYERS_LOG2 = clogb2(LAYERS-1);
 `ifdef CONFIGURABILITY
-	localparam TOTAL_NEURONS = 4*MAX_NEURONS; 
+	localparam TOTAL_NEURONS = 4*MAX_NEURONS;
 `else
 	localparam TOTAL_NEURONS = NEURON_1 + NEURON_2 + NEURON_3 + NEURON_4;
 `endif
@@ -1217,18 +1217,18 @@ wire [1:0] s1,s2;
 wire ag1,ag2;
 
 /*
-  _     ____            _     _ 
+  _     ____            _     _
  | |   |  _ \          | |   / |
  | |   | |_) |  _____  | |   | |
  | |___|  __/  |_____| | |___| |
  |_____|_|             |_____|_|
-                                
-*/    
+
+*/
 wire signed [WIDTH-1:0] voltage_1;
 layer_lp
     #(
     .WIDTH(WIDTH),
-    .NEURON(TOTAL_NEURONS/2),   
+    .NEURON(TOTAL_NEURONS/2),
 	.LAYERS(LAYERS),
     .WEIGHTS_FILE_1(WEIGHTS_FILE_1),
 	.WEIGHTS_FILE_2(WEIGHTS_FILE_2),
@@ -1243,7 +1243,7 @@ layer_lp
     .threshold_1(threshold_1),
 	.threshold_2(threshold_2),
 	.threshold_3(threshold_3),
-	.threshold_4(threshold_4),    
+	.threshold_4(threshold_4),
     .WEIGHT_DEPTH(2**(WEIGHT_ADDRESS_SIZE))
     )
 layer_lp_l1_i
@@ -1253,10 +1253,10 @@ layer_lp_l1_i
     .en(layer_enable_dd),
     .spike_in(spike_mem_out),
     .active_group_in(),
-    
+
 	.weight_rd_addr(weight_rd_addr),
 	.acc_clear(layer_integrated), .acc_clear_and_go(convolution_valid),
-	.convolution_pipe_full(convolution_pipe_full),    
+	.convolution_pipe_full(convolution_pipe_full),
 	.layer_id(layer_counter),
 
     .valid(v1),
@@ -1278,20 +1278,20 @@ layer_lp_l1_i
 
 	//.weight_debug(weight_debug),
 	//.weight_en_debug(weight_en_debug)
-    );    
+    );
 /*
-  _     ____            _     ____  
- | |   |  _ \          | |   |___ \ 
+  _     ____            _     ____
+ | |   |  _ \          | |   |___ \
  | |   | |_) |  _____  | |     __) |
- | |___|  __/  |_____| | |___ / __/ 
+ | |___|  __/  |_____| | |___ / __/
  |_____|_|             |_____|_____|
-                                    
+
 */
 wire signed [WIDTH-1:0] voltage_2;
 layer_lp
     #(
     .WIDTH(WIDTH),
-    .NEURON(TOTAL_NEURONS/2),      
+    .NEURON(TOTAL_NEURONS/2),
 	.LAYERS(LAYERS),
     .WEIGHTS_FILE_1(WEIGHTS_FILE_3),
 	.WEIGHTS_FILE_2(WEIGHTS_FILE_4),
@@ -1306,7 +1306,7 @@ layer_lp
     .threshold_1(threshold_1),
 	.threshold_2(threshold_2),
 	.threshold_3(threshold_3),
-	.threshold_4(threshold_4),    
+	.threshold_4(threshold_4),
     .WEIGHT_DEPTH(2**(WEIGHT_ADDRESS_SIZE))
     )
 layer_lp_l2_i
@@ -1316,18 +1316,18 @@ layer_lp_l2_i
     .en(layer_enable_dd),
     .spike_in(spike_mem_out),
     .active_group_in(),
-    
+
 	.weight_rd_addr(weight_rd_addr),
 	.acc_clear(layer_integrated), .acc_clear_and_go(convolution_valid),
-	.convolution_pipe_full(convolution_pipe_full),    
-	.layer_id(layer_counter),    
-    
+	.convolution_pipe_full(convolution_pipe_full),
+	.layer_id(layer_counter),
+
     .valid(v2),
     .spike_out(s2),
     .active_group_out(ag2),
     .neuron_lp_voltage(voltage_2),
 	.integrated_neuron(integrated_neuron_2),
-    
+
    .weight_mem_L1_wren(weight_mem_L3_wren),
    .weight_mem_L1_wr_addr(weight_mem_L3_wr_addr),
    .weight_mem_L1_data_in(weight_mem_L3_data_in),
@@ -1338,13 +1338,13 @@ layer_lp_l2_i
    .weight_mem_L2_data_in(weight_mem_L4_data_in),
    .weight_mem_L2_data_out(weight_mem_L4_data_out),
    .weight_mem_L2_ena(weight_mem_L4_ena)
-    );  
+    );
 
 // converge
 wire [3:0] spike12;
 //assign spike12 = i_spike_mem_wr_en[1]?i_spike_mem_dat:{s1[1],s2[1],s1[0],s2[0]};
 assign spike12 = {s1[1],s2[1],s1[0],s2[0]};
-wire valid12; 
+wire valid12;
 assign valid12 = v1 && v2;
 assign spike_out = spike12;
 /////////////////////////////////////////////////
@@ -1354,11 +1354,11 @@ assign spike_out = spike12;
 //  | |__| (_) | |_| | | | | ||  __/ |  \__ \  //
 //   \____\___/ \__,_|_| |_|\__\___|_|  |___/  //
 //											   //
-/////////////////////////////////////////////////                                          
+/////////////////////////////////////////////////
 
 // counters definition
 reg [LAYERS_LOG2-1:0] layer_counter;
-reg [clogb2(MAX_NEURONS/2-1)-1:0] neuron_cnt; 
+reg [clogb2(MAX_NEURONS/2-1)-1:0] neuron_cnt;
 reg [clogb2(MAX_SYNAPSES/4-1)-1:0] spike_wr_addr;
 
 /////// SPIKE MEMORY WRITE PORT COUNTER /////////////////////////////////////////////////
@@ -1378,7 +1378,7 @@ wire [clogb2(MAX_SYNAPSES/4-1)-1:0] SYNAPSES;
 					  (spike_written_counter==2)?INPUT_SPIKE_3/4-1:
 										 INPUT_SPIKE_4/4-1; //layer_counter==3
 `endif
-// it increases when: 
+// it increases when:
 // 	1. spikes are received from the encoding slots (en is high)
 //  2. spikes are produced from the SNN subprocessors layer_lp (v1|v2 is high)
 wire spike_cnt_en;
@@ -1398,7 +1398,7 @@ always @(posedge clk)
         spike_written <= 0;
     else if( spike_cnt_en && (spike_wr_addr == SYNAPSES) )
             spike_written <= 1;
-         else 
+         else
             spike_written <= 0;
 
 always @(posedge clk)
@@ -1433,8 +1433,8 @@ always @(posedge clk)
                 neuron_cnt <= neuron_cnt + 1'b1;
             else
                 neuron_cnt <= 0;
-                
-assign layer_dispatched = stream_out_done && (neuron_cnt == NEURON); 
+
+assign layer_dispatched = stream_out_done && (neuron_cnt == NEURON);
 
 /////// LAYER COUNTER /////////////////////////////////////////////////
 wire inference_done;
@@ -1480,7 +1480,7 @@ always @(posedge clk)
     if (rst) begin
 		layer_enable_d  <= 0;
 		layer_enable_dd <= 0;
-		end 
+		end
 	else begin
 		layer_enable_d  <= layer_enable;
 		layer_enable_dd <= layer_enable_d;
@@ -1491,9 +1491,9 @@ always @(posedge clk)
 wire convolution_valid;
 
 // The conv module valid bit "convolution_pipe_full" is:  en -|_|-|_|-|_|-|_|-|_|- convolution_pipe_full
-// By counting the number of clock cycles it is at logic-1, and comparing the value with 
-// the number of memory reads per convolution (provided by the stack), it is possible to 
-// generate the convolution valid signal "convolution_valid", which is used to: 
+// By counting the number of clock cycles it is at logic-1, and comparing the value with
+// the number of memory reads per convolution (provided by the stack), it is possible to
+// generate the convolution valid signal "convolution_valid", which is used to:
 //  1. clear the accumulator register
 //  2. enable the LIF neuron integration
 
@@ -1508,8 +1508,8 @@ always @(posedge clk)
                 convolution_valid_cnt <= convolution_valid_cnt + 1'b1;
             else
                 convolution_valid_cnt <= 0;
- 
-assign convolution_valid = (convolution_valid_cnt == words_to_read) && convolution_pipe_full; 
+
+assign convolution_valid = (convolution_valid_cnt == words_to_read) && convolution_pipe_full;
 
 // Moreover, it is necessary to assess when each layer's computation terminates
 // to clear the accumulation register
@@ -1521,28 +1521,28 @@ reg integrated_neuron_r;
 always @(posedge clk)
     if(rst)
         integrated_neuron_r <= integrated_neuron;
-    else 
+    else
         integrated_neuron_r <= integrated_neuron;
 
 // Integrated neurons counter
 
-reg [clogb2(MAX_NEURONS/2-1)-1:0] integrated_neurons_cnt, integrated_neurons_cnt_d; 
+reg [clogb2(MAX_NEURONS/2-1)-1:0] integrated_neurons_cnt, integrated_neurons_cnt_d;
 always @(posedge clk)
     if (rst)
         integrated_neurons_cnt <= 0;
     else if(integrated_neuron)
             if(integrated_neurons_cnt < NEURON)
                 integrated_neurons_cnt <= integrated_neurons_cnt + 1'b1;
-            else 
+            else
                 integrated_neurons_cnt <= 0;
 
 always @(posedge clk)
     if (rst)
         integrated_neurons_cnt_d <= 0;
     else
-        integrated_neurons_cnt_d <= integrated_neurons_cnt;      
-  
-assign layer_integrated = integrated_neuron_r && (integrated_neurons_cnt_d == NEURON); 
+        integrated_neurons_cnt_d <= integrated_neurons_cnt;
+
+assign layer_integrated = integrated_neuron_r && (integrated_neurons_cnt_d == NEURON);
 
 //////////////////////////////
 //      _             _     //
@@ -1579,7 +1579,7 @@ stack_1
  (
 .clk(clk), .rst(rst),
 .din(spike_wr_addr),
-.wr_en(stack_en_1), 
+.wr_en(stack_en_1),
 .clear(layer_integrated && ~layer_counter[0]),
 .stream_out(stream_out_1),
 
@@ -1601,7 +1601,7 @@ stack_2
  (
 .clk(clk), .rst(rst),
 .din(spike_wr_addr),
-.wr_en(stack_en_2), 
+.wr_en(stack_en_2),
 .clear(layer_integrated && layer_counter[0]),
 .stream_out(stream_out_2),
 
@@ -1616,26 +1616,26 @@ wire [clogb2(MAX_SYNAPSES/4-1)-1:0] spike_rd_addr;
 assign spike_rd_addr = layer_counter[0]?spike_rd_addr_2:spike_rd_addr_1;
 assign empty = layer_counter[0]?empty_2:empty_1;
 
-/////////////////////////////////////////////////////  
+/////////////////////////////////////////////////////
 //            _ _                                  //
 //  ___ _ __ (_) | _____   _ __ ___   ___ _ __ ___ //
 // / __| '_ \| | |/ / _ \ | '_ ` _ \ / _ \ '_ ` _  //
 // \__ \ |_) | |   <  __/ | | | | | |  __/ | | | | //
 // |___/ .__/|_|_|\_\___| |_| |_| |_|\___|_| |_| | //
 //     |_|                                         //
-///////////////////////////////////////////////////// 
+/////////////////////////////////////////////////////
 
 wire [3:0] spike_mem_out_1;
 wire [clogb2(MAX_SYNAPSES/4-1)-1:0] spike_rd_addr_1;
-wire spike_wr_en_1; 
+wire spike_wr_en_1;
 
 wire [3:0] spike_mem_out_2;
 wire [clogb2(MAX_SYNAPSES/4-1)-1:0] spike_rd_addr_2;
-wire spike_wr_en_2; 
+wire spike_wr_en_2;
 
 //assign spike_wr_en_1 = (v1 && v2 &&  layer_counter[0]) || (en & active_group_in) || i_spike_mem_wr_en[0];
 assign spike_wr_en_1 = (v1 && v2 &&  layer_counter[0]) || (en & active_group_in);
-//assign spike_wr_en_2 = 	v1 && v2 && ~layer_counter[0] || i_spike_mem_wr_en[1]; 
+//assign spike_wr_en_2 = 	v1 && v2 && ~layer_counter[0] || i_spike_mem_wr_en[1];
 assign spike_wr_en_2 = 	v1 && v2 && ~layer_counter[0];
 
 wire [3:0] spike_mem_in_1;
@@ -1652,65 +1652,65 @@ assign spike_wr_addr_mux = spike_wr_addr;
 
 // written when en is 1 and layer is 0
 BRAM_singlePort_readFirst #(
-  .RAM_WIDTH(4),            
-  .RAM_DEPTH(MAX_SYNAPSES/4),             
-  .RAM_PERFORMANCE("HIGH_PERFORMANCE"), 
-  .INIT_FILE("")          
+  .RAM_WIDTH(4),
+  .RAM_DEPTH(MAX_SYNAPSES/4),
+  .RAM_PERFORMANCE("HIGH_PERFORMANCE"),
+  .INIT_FILE("")
 )
 	spike_mem_1
 (
-  .addra(spike_wr_addr_mux),    
-  .addrb(spike_rd_addr_1_mux),  
-  .dina(spike_mem_in_1),   
-  .clk(clk),      
-  .wea(spike_wr_en_1),      
-  .ena(spike_wr_en_1),      
-  .enb(1'b1),      
-  .rst(rst),      
+  .addra(spike_wr_addr_mux),
+  .addrb(spike_rd_addr_1_mux),
+  .dina(spike_mem_in_1),
+  .clk(clk),
+  .wea(spike_wr_en_1),
+  .ena(spike_wr_en_1),
+  .enb(1'b1),
+  .rst(rst),
   .regceb(1'b1),
-  
-  .doutb(spike_mem_out_1)   
+
+  .doutb(spike_mem_out_1)
     );
 
 BRAM_singlePort_readFirst #(
-  .RAM_WIDTH(4),             
-  .RAM_DEPTH(MAX_SYNAPSES/4),             
-  .RAM_PERFORMANCE("HIGH_PERFORMANCE"), 
-  .INIT_FILE("")             
+  .RAM_WIDTH(4),
+  .RAM_DEPTH(MAX_SYNAPSES/4),
+  .RAM_PERFORMANCE("HIGH_PERFORMANCE"),
+  .INIT_FILE("")
 )
 	spike_mem_2
 (
-  .addra(spike_wr_addr_mux),   
-  .addrb(spike_rd_addr_2_mux),  
-  .dina(spike12),    
-  .clk(clk),     
-  .wea(spike_wr_en_2),  
-  .ena(spike_wr_en_2), 
-  .enb(1'b1),      
-  .rst(rst),     
+  .addra(spike_wr_addr_mux),
+  .addrb(spike_rd_addr_2_mux),
+  .dina(spike12),
+  .clk(clk),
+  .wea(spike_wr_en_2),
+  .ena(spike_wr_en_2),
+  .enb(1'b1),
+  .rst(rst),
   .regceb(1'b1),
-  
+
   .doutb(spike_mem_out_2)   // Port B RAM output data
     );
 
 wire [3:0] spike_mem_out;
 assign spike_mem_out = empty?4'b0:layer_counter[0]?spike_mem_out_2:spike_mem_out_1;
 
-// weight_rd_addr concat neuron_cnt and spike_rd_addr 
+// weight_rd_addr concat neuron_cnt and spike_rd_addr
 wire [WEIGHT_ADDRESS_SIZE-1:0] weight_rd_addr;
 assign bank_word_addr = weight_rd_addr;
 
 assign weight_rd_addr = (layer_counter == 0)?{layer_counter, {P1{1'b0}},
-											  neuron_cnt[clogb2(NEURON_1/2-1)-1:0], 
+											  neuron_cnt[clogb2(NEURON_1/2-1)-1:0],
 											  spike_rd_addr[SYN_G1_L2-1:0]}:
 						(layer_counter == 1)?{layer_counter, {P2{1'b0}},
-											  neuron_cnt[clogb2(NEURON_2/2-1)-1:0], 
+											  neuron_cnt[clogb2(NEURON_2/2-1)-1:0],
 											  spike_rd_addr[SYN_G2_L2-1:0]}:
 						(layer_counter == 2)?{layer_counter, {P3{1'b0}},
-											  neuron_cnt[clogb2(NEURON_3/2-1)-1:0], 
+											  neuron_cnt[clogb2(NEURON_3/2-1)-1:0],
 											  spike_rd_addr[SYN_G3_L2-1:0]}:
 	      									 {layer_counter, {P4{1'b0}},
-											  neuron_cnt[clogb2(NEURON_4/2-1)-1:0], 
+											  neuron_cnt[clogb2(NEURON_4/2-1)-1:0],
 											  spike_rd_addr[SYN_G4_L2-1:0]};
 ///////////////////////////////////////////
 //   ___  _   _ _____ ____  _   _ _____  //
@@ -1732,47 +1732,47 @@ assign output_buffer_wr_en = integrated_neuron && layer_counter == 3;
 assign output_buffer_din = {voltage_2,voltage_1};
 
 BRAM_singlePort_readFirst #(
-  .RAM_WIDTH(2*WIDTH),            
-  .RAM_DEPTH(NEURON_4/2),             
-  .RAM_PERFORMANCE("LOW_LATENCY"), 
-  .INIT_FILE("")          
+  .RAM_WIDTH(2*WIDTH),
+  .RAM_DEPTH(NEURON_4/2),
+  .RAM_PERFORMANCE("LOW_LATENCY"),
+  .INIT_FILE("")
 )
 	output_buffer
 (
-  .addra(integrated_neurons_cnt),   //  
-  .addrb(output_buffer_addr),  
-  .dina(output_buffer_din),   
-  .clk(clk),      
-  .wea(output_buffer_wr_en),      
-  .ena(output_buffer_wr_en),      
-  .enb(output_buffer_ren),      
-  .rst(rst),      
+  .addra(integrated_neurons_cnt),   //
+  .addrb(output_buffer_addr),
+  .dina(output_buffer_din),
+  .clk(clk),
+  .wea(output_buffer_wr_en),
+  .ena(output_buffer_wr_en),
+  .enb(output_buffer_ren),
+  .rst(rst),
   .regceb(1'b1),
-  
+
   .doutb(output_buffer_out)   //
     );
 
-`ifdef CONFIGURABILITY	
-	assign valid = integrated_neuron_r && integrated_neurons_cnt_d == NEURON && layer_counter == layers-1;	
+`ifdef CONFIGURABILITY
+	assign valid = integrated_neuron_r && integrated_neurons_cnt_d == NEURON && layer_counter == layers-1;
 	assign valid_spike = valid12 && layer_counter == layers-1;
-`else 
-	assign valid = integrated_neuron_r && integrated_neurons_cnt_d == NEURON && layer_counter == LAYERS-1;	
+`else
+	assign valid = integrated_neuron_r && integrated_neurons_cnt_d == NEURON && layer_counter == LAYERS-1;
 	assign valid_spike = valid12 && layer_counter == LAYERS-1;
 `endif
-	
+
 
 //  The following function calculates the address width based on specified RAM depth
 	function integer clogb2;
 	  input integer depth;
 		for (clogb2=0; depth>0; clogb2=clogb2+1)
 		  depth = depth >> 1;
-	endfunction 
-	
+	endfunction
+
 	function integer max;
 	  input integer j,k;
 		if(j>k)
 		  max = j;
-	endfunction 	
+	endfunction
 
 	function integer max4;
         input integer a, b, c, d;
@@ -1785,51 +1785,51 @@ endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 04.11.2022 15:31:20
-// Design Name: 
+// Design Name:
 // Module Name: s2p
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
 module s2p #(parameter P = 2)(
     input clk, rst, en, spike_s,
     output reg [P-1:0] spike_p,
-    output reg valid, 
-    output reg active_group 
+    output reg valid,
+    output reg active_group
     );
-    
+
     // clear logic
     wire end_cnt;
     always @(posedge clk)
         if (rst)
             valid <= 0;
-        else 
+        else
             valid <= end_cnt;
-     
+
     reg [clogb2(P-1)-1:0] cnt;
     always @(posedge clk)
         if (rst)
             cnt <= 0;
         else if(en)
             cnt <= cnt + 1'b1;
-            
+
      assign end_cnt = (cnt == P-1) & en;
-    
-    
+
+
     // Serial 2 Parallel
 	integer i;
     always @(posedge clk)
@@ -1842,16 +1842,16 @@ module s2p #(parameter P = 2)(
             end
                 else if(valid)
                     spike_p <= 0;
-    
+
     // check if is present at least an input equal to 1
     always @(posedge clk)
         if (rst)
             active_group <= 0;
-        else if(en) 
+        else if(en)
             active_group <= (active_group && ~valid) | spike_s;
              else if(valid)
                     active_group <= 0;
-    
+
 
 //  The following function calculates the address width based on specified RAM depth
 function integer clogb2;
@@ -1859,29 +1859,29 @@ function integer clogb2;
     for (clogb2=0; depth>0; clogb2=clogb2+1)
       depth = depth >> 1;
 
-endfunction      
-     
+endfunction
+
 endmodule
 
 `timescale 1ns / 1ps
 //////////////////////////////////////////////////////////////////////////////////
-// Company: 
-// Engineer: 
-// 
+// Company:
+// Engineer:
+//
 // Create Date: 03.11.2022 11:06:53
-// Design Name: 
+// Design Name:
 // Module Name: stack
-// Project Name: 
-// Target Devices: 
-// Tool Versions: 
-// Description: 
-// 
-// Dependencies: 
-// 
+// Project Name:
+// Target Devices:
+// Tool Versions:
+// Description:
+//
+// Dependencies:
+//
 // Revision:
 // Revision 0.01 - File Created
 // Additional Comments:
-// 
+//
 //////////////////////////////////////////////////////////////////////////////////
 
 
@@ -1899,67 +1899,67 @@ input stream_out,
 output [DATA_WIDTH-1:0] dout,
 output reg done,
 output [clogb2(DEPTH-1)-1:0] active_entries,
-output empty 
+output empty
 );
 
-// shift register    
+// shift register
 reg [DATA_WIDTH-1:0] shift [DEPTH-1:0];
 integer i;
 always@(posedge clk)
     if (rst)
        for(i=0;i<DEPTH;i=i+1)
             shift[i] <= 0;
-    else    
+    else
         if(wr_en) begin
             shift[0] <= din;
             for(i=1;i<DEPTH;i=i+1)
                 shift[i] <= shift[i-1];
         end
-            
+
 // entries counter
-reg [clogb2(DEPTH-1):0] entries_cnt;    
+reg [clogb2(DEPTH-1):0] entries_cnt;
 always @(posedge clk)
     if(rst)
        entries_cnt <= 0;
     else
         if(wr_en)
-            entries_cnt <= entries_cnt + 1'b1;     
+            entries_cnt <= entries_cnt + 1'b1;
         else if (clear)
             entries_cnt <= 0;
 
 // stream counter
-reg [clogb2(DEPTH-1)-1:0] stream_cnt;    
+reg [clogb2(DEPTH-1)-1:0] stream_cnt;
 always @(posedge clk)
     if(rst)
        stream_cnt <= 0;
     else
         if(stream_out && (entries_cnt != 0) )
             stream_cnt <= entries_cnt - 1'b1;
-        else if (stream_cnt != 0) 
+        else if (stream_cnt != 0)
             stream_cnt <= stream_cnt - 1'b1;
 
-// output assignment 
+// output assignment
 assign dout = shift[stream_cnt];
 
 always @(posedge clk)
-    if (rst) 
+    if (rst)
         done <= 0;
     else if (stream_cnt == 1 || ( stream_out && ( (entries_cnt == 1) || (entries_cnt == 0) ) ) )
             done <= 1;
          else
             done <= 0;
 
-assign active_entries = entries_cnt == 0 ? 0 : entries_cnt - 1'b1;            
- 
+assign active_entries = entries_cnt == 0 ? 0 : entries_cnt - 1'b1;
+
 assign empty = entries_cnt == 0;
-           
+
 //  The following function calculates the address width based on specified RAM depth
 function integer clogb2;
   input integer depth;
     for (clogb2=0; depth>0; clogb2=clogb2+1)
       depth = depth >> 1;
-endfunction 
-   
+endfunction
+
 endmodule
 
 `undef BRAM

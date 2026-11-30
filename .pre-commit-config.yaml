@@ -66,6 +66,7 @@ repos:
           (?x)(
             verify/src/common/.*_defs\.svh$
             |^examples/prefab/harts/magia/arch/(Mesh|Tile|tile/RedmuleStreamer)\.sv$
+            |^arch/src/main/resources/syntzulu/SyntzuluCore\.sv$
           )
         args:
           - --inplace
