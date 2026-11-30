@@ -32,7 +32,7 @@ cargo build --release --manifest-path "$ENTRY/emu/Cargo.toml" \
   --target-dir "$TARGET" --bin bebop
 "$TARGET/release/bebop" build vcs --rtl-dir "$RTL" --artifact-dir "$BUILD" --jobs 16
 mkdir -p "$BUILD/run/dramsim"
-(cd "$BUILD/run" && env -u LD_LIBRARY_PATH "$BUILD/simv" +permissive "+elf=$WORKLOAD" +batch \
+(cd "$BUILD/run" && env -u LD_LIBRARY_PATH "$BUILD/simv" +vcs+initreg+0 +permissive "+elf=$WORKLOAD" +batch \
   "+dramsim_ini_dir=$ROOT/result/share/dramsim3/configs" "+dramsim_outdir=$BUILD/run/dramsim" \
   "+vcd=$BUILD/run/activity.vcd" +permissive-off)
 vcd2saif -input "$BUILD/run/activity.vcd" -output "$ACTIVITY_FILE"

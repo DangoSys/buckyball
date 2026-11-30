@@ -26,6 +26,7 @@ class PebbleHart(hartp: HartParam, simp: SimParam) extends Module with HasHLink 
   loom.io.memory <> acc.io.memory
   loom.io.fault <> acc.io.fault
   loom.io.interrupts := hlink.interrupts(0)
+  hlink.idle         := loom.io.idle
   hlink.memory.uncached <> loom.io.uncached
   hlink.memory.backing.get <> loom.io.backing
   hlink.memory.ddr <> acc.io.ddr

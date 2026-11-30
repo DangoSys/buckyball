@@ -1,4 +1,4 @@
-#[path = "../../../../../generic/spm/src/csrc/src/lib.rs"]
+#[path = "../../../../../generic/ip/spm/src/csrc/src/lib.rs"]
 mod storage;
 
 mod arithmetic;

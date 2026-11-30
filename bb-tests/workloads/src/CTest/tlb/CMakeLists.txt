@@ -3,6 +3,8 @@ set(CTEST_GROUP tlb-ctests-build)
 
 foreach(CTEST_PROFILE IN LISTS DESIGN_CPU_TARGETS)
     add_ctest(tlb_bare_mode_test.c)
+    add_ctest(tlb_dma_dirty_fault_test.c)
+    add_ctest(tlb_dma_user_fault_test.c)
     add_ctest(tlb_repeated_sfence_test.c)
     add_ctest(tlb_sfence_flush_test.c)
     add_ctest(tlb_sfence_remap_test.c)

@@ -9,6 +9,9 @@ impl bebop_bemu::ThreadMemory for SharedMem {
         self.0.read().unwrap().contains(thread, address, bytes, write)
     }
     fn transfer_cycles(&self, thread: usize, spans: &[(u64, usize)], write: bool) -> Option<u64> {
+        if spans.is_empty() {
+            return None;
+        }
         self.0.read().unwrap().transfer_cycles(thread, spans, write)
     }
     fn start(&self, thread: usize, task: u64) {

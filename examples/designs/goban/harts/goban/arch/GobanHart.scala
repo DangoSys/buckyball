@@ -91,6 +91,8 @@ class GobanHart(
   val tss: Instance[Store] = Instantiate(new Store(hartp.tss.get))
 
   loom.io.interrupts                  := hlink.interrupts(0)
+  // Thread tasks outlive the commands that started them: the hart idles only once they drain.
+  hlink.idle                          := loom.io.idle && controller.io.drained
   controller.io.execution <> loom.io.commands
   loom.io.memoryAllowed               := controller.io.memoryAllowed
   tbus.io.control.get <> controller.io.threads.get

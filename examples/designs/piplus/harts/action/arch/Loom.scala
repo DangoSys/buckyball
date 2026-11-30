@@ -16,6 +16,7 @@ class Loom(hartp: HartParam) extends Module {
   @public
   val io = IO(new Bundle {
     val interrupts    = Input(new HartInterrupts)
+    val idle          = Output(Bool())
     val commands      = new Commands(hartp.memory.dcache.tracking, hartp.integer.xLen, hartp.privileged.permission)
     val drained       = Input(Bool())
     val memoryAllowed = Input(Bool())
@@ -33,6 +34,7 @@ class Loom(hartp: HartParam) extends Module {
   val memory:    Instance[Memory]    = Instantiate(new Memory(hartp.memory, externalHome = true))
 
   execution.io.interrupts  := io.interrupts
+  io.idle                  := execution.io.idle
   execution.io.workDrained := io.drained
   io.commands <> execution.io.controller.get
   memory.io.fetch <> execution.io.fetch

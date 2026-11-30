@@ -5,7 +5,7 @@ from utils.event_common import require_design
 
 config = {
     "name": "dc-power-api",
-    "description": "run DC synthesis and PrimeTime PX power analysis",
+    "description": "run PrimeTime PX power analysis on the latest DC area netlist",
     "flows": ["dc"],
     "triggers": [api("POST", "/dc/power")],
     "enqueues": ["dc.verilog"],

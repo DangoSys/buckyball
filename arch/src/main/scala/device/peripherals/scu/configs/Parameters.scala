@@ -18,6 +18,7 @@ import upickle.default.{macroRW, ReadWriter}
  *
  * Within each hart's sub-region:
  *   +0x00000: simExit register (write triggers $finish with exit code)
+ *   +0x10000: powerWindow register (write 1 opens, 0 closes the power measurement window)
  *   +0x20000: uartTx register  (write outputs a byte via DPI-C)
  *   +0x20004: uartRx register  (read pops a byte from host input)
  *   +0x20005: status register  (read-only, bit0 rx-valid, bit5/6 tx-ready)

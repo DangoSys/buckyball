@@ -5,6 +5,13 @@
 #include <stdint.h>
 #include <stream.h>
 
+/* Opens (1) or closes (0) the power measurement window in this hart's SCU. */
+static void power_window(uint32_t on) {
+  uintptr_t hart;
+  asm volatile("csrr %0, mhartid" : "=r"(hart));
+  *(volatile uint32_t *)(0x60000000UL + (hart << 18) + 0x10000) = on;
+}
+
 // The matmul threads run the kernel's stream interpreter: a job is a stream
 // of Ball instructions, recorded here and executed by its thread.
 static struct stream *recording;
@@ -75,7 +82,9 @@ static int compute(void *context, void *argument) {
         .task = {.id = tid + 1, .signature = kernel->slots[tid].signature},
         .opaque = &streams[tid]};
   }
+  power_window(1);
   kernel_run(kernel, jobs, 4, 0, 0, results);
+  power_window(0);
   for (unsigned tid = 0; tid < 4; ++tid) {
     // The stream interpreter returns the thread's cycles in the job.
     if (results[tid].state != KERNEL_SUCCEEDED || !results[tid].value)

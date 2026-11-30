@@ -2,6 +2,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+// Opens (1) or closes (0) the power measurement window in this hart's SCU.
+extern "C" void power_window(int32_t on) {
+#ifdef BAREMETAL
+  uintptr_t hart;
+  asm volatile("csrr %0, mhartid" : "=r"(hart));
+  *(volatile uint32_t *)(0x60000000UL + (hart << 18) + 0x10000) = on;
+#else
+  // Power is measured on baremetal runs; a Linux program has no SCU access.
+  (void)on;
+#endif
+}
+
 extern "C" void check_result(int32_t *, int32_t *data, int64_t offset,
                              int64_t rows, int64_t lanes, int64_t stride,
                              int64_t lane_stride) {

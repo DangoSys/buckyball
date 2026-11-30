@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shlex
@@ -174,3 +175,20 @@ def write_run_env(path: str | os.PathLike[str], values: dict[str, object]) -> Pa
     ]
     output.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return output
+
+
+def synthesis_digest(contract: TapeoutContract, source_list: str) -> str:
+    """What a DC netlist is synthesized from: the RTL DC reads and the
+    design's synthesis script, constraints and SRAM choices. Power reuses an
+    area netlist only while this is unchanged."""
+    digest = hashlib.sha256()
+    sources = Path(source_list).read_text(encoding="utf-8").split()
+    for path in [
+        *sources,
+        contract.dc_script,
+        contract.constraints_sdc,
+        contract.root / "config.toml",
+        contract.sram_mdf,
+    ]:
+        digest.update(Path(path).read_bytes())
+    return digest.hexdigest()

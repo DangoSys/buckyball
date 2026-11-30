@@ -25,6 +25,7 @@ int main(void) {
       packed_a[((row / 8 * (K / 16) + k / 16) * 8 + row % 8) * 16 + k % 16] =
           a[row * K + k];
 
+  bb_power_window(1);
   for (int bank = 0; bank < 4; ++bank)
     bb_mem_alloc(bank, 1, 1);
   bb_mvin((uintptr_t)bias, 0, 4, 1);
@@ -33,6 +34,9 @@ int main(void) {
   bb_smatmul_bias(0, 0);
   bb_smatmul_os(1, 2, 3, M, N, K, 1, 1, 0);
   bb_mvout((uintptr_t)actual, 3, M * 4, 1);
+  // The load of the last result waits for the mvout to land.
+  (void)*(volatile int32_t *)&actual[M * N - 1];
+  bb_power_window(0);
 
   for (int row = 0; row < M; ++row)
     for (int col = 0; col < N; ++col) {

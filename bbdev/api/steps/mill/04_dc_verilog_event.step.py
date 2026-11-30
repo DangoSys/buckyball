@@ -3,7 +3,7 @@ import shutil
 import sys
 import glob
 import re
-from datetime import datetime
+from pathlib import Path
 
 from motia import FlowContext, queue
 
@@ -16,7 +16,7 @@ if step_path not in sys.path:
 
 from utils.event_common import check_result, get_origin_trace_id
 from utils.event_common import require_design
-from utils.path import get_buckyball_path, log_dir
+from utils.path import design_output_root, get_buckyball_path, log_dir
 from utils.stream_run import stream_run_logger_async
 
 mill_dir = os.path.join(os.path.dirname(__file__))
@@ -27,14 +27,14 @@ if mill_scripts not in sys.path:
     sys.path.insert(0, mill_scripts)
 from utils.path import rtl_out
 from steps.mill.scripts.mill import elaborate_cmd
-from steps.dc.scripts.tapeout import get_tapeout_contract
+from steps.dc.scripts.tapeout import get_tapeout_contract, synthesis_digest
 
 config = {
     "name": "dc-verilog",
     "description": "generate RTL and memory metadata for downstream DC/tapeout flow",
     "flows": ["dc"],
     "triggers": [queue("dc.verilog")],
-    "enqueues": ["ip.generate"],
+    "enqueues": ["ip.generate", "dc.sim"],
 }
 
 
@@ -75,7 +75,15 @@ def prepare_dc_verilog(build_dir: str):
     for path in vsrcs:
         if any(path == d or path.startswith(d + os.sep) for d in skip_dirs):
             continue
-        if is_dpi_source(path):
+        with open(path, encoding="utf-8", errors="ignore") as f:
+            native = re.search(
+                r"buckyball_p2e_native\s*\*\)\s*module\s+(\w+)", f.read()
+            )
+        if native:
+            # A native block ships the sources it is synthesized from beside
+            # its simulation view.
+            kept.append(os.path.join(os.path.dirname(path), f"{native[1]}.native"))
+        elif is_dpi_source(path):
             stub_path = os.path.join(stub_dir, f"stub_{os.path.basename(path)}")
             with open(stub_path, "w") as f:
                 f.write(build_stub_from_header(path))
@@ -142,9 +150,10 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
             trace_id=origin_tid,
         )
         return failure_result
-    top_module = get_tapeout_contract(
+    contract = get_tapeout_contract(
         bbdir, design, input_data.get("top"), selection=input_data["target"]
-    ).top_module
+    )
+    top_module = contract.top_module
     ctx.logger.info(
         f"Using DC RTL output directory: {build_dir}, synthesis top: {top_module}"
     )
@@ -152,6 +161,7 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
 
     try:
         source_list_path, stubbed_dpi = prepare_dc_verilog(build_dir)
+        digest = synthesis_digest(contract, source_list_path)
     except Exception as e:
         _, failure_result = await check_result(
             ctx,
@@ -168,54 +178,83 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
             f"{'...' if len(stubbed_dpi) > 10 else ''}"
         )
 
-    need_ip = bool(
-        input_data.get("from_area_workflow") or input_data.get("from_power_workflow")
-    )
+    fields = {
+        "task": "verilog",
+        "source_list": source_list_path,
+        "mem_conf": mem_conf,
+        "top_module": top_module,
+    }
+    if input_data.get("from_power_workflow"):
+        # Power annotates the netlist of the latest area run, which must be
+        # synthesized from this RTL and these synthesis inputs.
+        area = (
+            Path(design_output_root(bbdir, design, selection=input_data["target"]))
+            / "dc-area"
+        )
+        if not area.is_symlink():
+            error = f"no DC area run for {input_data['target']}; run dc --area first"
+        elif (area / "synthesis.sha256").read_text().strip() != digest:
+            error = (
+                f"the DC area run {os.readlink(area)} was synthesized from other RTL "
+                "or synthesis inputs; run dc --area first"
+            )
+        else:
+            error = None
+        if error:
+            _, failure_result = await check_result(
+                ctx,
+                1,
+                continue_run=False,
+                extra_fields={**fields, "error": error},
+                trace_id=origin_tid,
+            )
+            return failure_result
+        await check_result(
+            ctx, 0, continue_run=True, extra_fields=fields, trace_id=origin_tid
+        )
+        area = area.resolve()
+        await ctx.enqueue(
+            {
+                "topic": "dc.sim",
+                "data": {
+                    **input_data,
+                    "design": design,
+                    "top": top_module,
+                    "analysis_dir": log_dir(
+                        bbdir, design, "dc", "power", selection=input_data["target"]
+                    ),
+                    "area_dir": str(area / "outputs"),
+                    "report_path": str(area / "report" / "report.json"),
+                    "_trace_id": origin_tid,
+                },
+            }
+        )
+        return
+
     await check_result(
         ctx,
         0,
-        continue_run=need_ip,
-        extra_fields={
-            "task": "verilog",
-            "source_list": source_list_path,
-            "mem_conf": mem_conf,
-            "top_module": top_module,
-        },
+        continue_run=bool(input_data.get("from_area_workflow")),
+        extra_fields=fields,
         trace_id=origin_tid,
     )
-    if not need_ip:
+    if not input_data.get("from_area_workflow"):
         return
 
-    payload = {
-        **input_data,
-        "design": design,
-        "consumer": "dc",
-        "top": top_module,
-        "next_topic": "dc.area",
-        "_trace_id": origin_tid,
-    }
-    if input_data.get("from_power_workflow"):
-        payload["analysis_dir"] = log_dir(
-            bbdir,
-            design,
-            "tapeout",
-            datetime.now().strftime("%Y-%m-%d-%H-%M"),
-            "dc",
-            "power",
-            selection=input_data["target"],
-        )
-    else:
-        payload["analysis_dir"] = log_dir(
-            bbdir,
-            design,
-            "tapeout",
-            datetime.now().strftime("%Y-%m-%d-%H-%M"),
-            "dc",
-            "area",
-            selection=input_data["target"],
-        )
     await ctx.enqueue(
-        {"topic": "ip.generate", "data": {**(payload), "target": input_data["target"]}}
+        {
+            "topic": "ip.generate",
+            "data": {
+                **input_data,
+                "design": design,
+                "consumer": "dc",
+                "top": top_module,
+                "next_topic": "dc.area",
+                "synthesis_digest": digest,
+                "analysis_dir": log_dir(
+                    bbdir, design, "dc", "area", selection=input_data["target"]
+                ),
+                "_trace_id": origin_tid,
+            },
+        }
     )
-
-    return

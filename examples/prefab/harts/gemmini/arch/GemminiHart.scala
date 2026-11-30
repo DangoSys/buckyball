@@ -13,7 +13,9 @@ import framework.generic.contract.sims.configs.SimParam
 @instantiable
 class GemminiHart(p: Params) extends Module with HasHLink {
   @public
-  val hlink  = IO(new HLinkIO(HLinkParam(1, false, Seq.empty, p.chi, p.axi, p.axi, false, false)))
+  val hlink = IO(new HLinkIO(HLinkParam(1, false, Seq.empty, p.chi, p.axi, p.axi, false, false)))
+  // The core does not report its WFI: its clock is never stopped.
+  hlink.idle := false.B
   val native = Instantiate(new Native)
   native.io.clock            := clock
   native.io.reset            := reset.asBool

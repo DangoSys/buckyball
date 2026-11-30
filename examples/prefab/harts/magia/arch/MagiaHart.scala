@@ -21,6 +21,8 @@ class MagiaHart(p: HartParam, fetch: FetchParam) extends Module with HasHLink {
   val hlink = IO(new HLinkIO(p.hlink))
   val loom  = Instantiate(new Loom(p, fetch))
   loom.io.interrupts := hlink.interrupts(0)
+  // A running mesh job works on its own until it completes.
+  hlink.idle         := loom.io.idle && !loom.io.running
   hlink.memory.coherent.take(2).zip(loom.io.coherent).foreach { case (sink, source) => sink <> source }
   val native = Instantiate(new MeshRTL)
   native.io.clock    := clock

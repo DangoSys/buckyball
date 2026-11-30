@@ -95,6 +95,7 @@ class ActionHart(
   val tss: Instance[Store] = Instantiate(new Store(hartp.tss.get))
 
   loom.io.interrupts                  := hlink.interrupts(0)
+  hlink.idle                          := loom.io.idle
   controller.io.execution <> loom.io.commands
   loom.io.drained                     := controller.io.drained
   loom.io.memoryAllowed               := controller.io.memoryAllowed

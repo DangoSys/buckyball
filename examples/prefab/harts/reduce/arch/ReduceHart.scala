@@ -39,6 +39,7 @@ class ReduceHart(hartp: HartParam, simp: SimParam) extends Module with HasHLink 
   ))
 
   loom.io.interrupts := hlink.interrupts(0)
+  hlink.idle         := loom.io.idle
   admission.io.execution <> loom.io.commands
   loom.io.drained    := admission.io.drained
   admission.io.accelerator <> acc.io.rocc

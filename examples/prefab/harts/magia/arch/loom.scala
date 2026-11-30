@@ -25,6 +25,7 @@ class Loom(p: HartParam, fetch: FetchParam) extends Module {
     val boot       = Output(UInt(32.W))
     val windows    = Output(Vec(3, UInt(p.hlink.ddr.addressBits.W)))
     val running    = Output(Bool())
+    val idle       = Output(Bool())
     val completed  = Input(Bool())
     val result     = Input(UInt(32.W))
     val output     = Flipped(Decoupled(UInt(8.W)))
@@ -93,6 +94,7 @@ class Loom(p: HartParam, fetch: FetchParam) extends Module {
   val result  = Reg(UInt(32.W))
   val boot    = Reg(UInt(32.W))
   io.running := running
+  io.idle    := execution.io.idle
   io.boot    := boot
   when(io.completed) {
     running := false.B

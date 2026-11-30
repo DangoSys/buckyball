@@ -65,6 +65,18 @@ def replace_sources(
 
     if not macros.is_file():
         raise FileNotFoundError(f"missing sram_macros.v: {macros}")
+    # A memory model a native core ships for simulation is replaced by the
+    # SRAM wrapper of the same name.
+    module = re.compile(r"^\s*module\s+([A-Za-z_][A-Za-z0-9_$]*)\b", re.M)
+    wrapped = set(module.findall(macros.read_text()))
+    kept = []
+    for path in paths:
+        defined = set(module.findall(path.read_text()))
+        if defined & wrapped and not defined <= wrapped:
+            raise RuntimeError(f"{path} defines SRAM-wrapped and other modules")
+        if not defined & wrapped:
+            kept.append(path)
+    paths = kept
     reachable, selected_paths = source_scope(paths, top_module)
     selected = [path for path in paths if path in selected_paths]
     if macros not in selected:

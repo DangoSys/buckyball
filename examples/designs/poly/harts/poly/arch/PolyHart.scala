@@ -53,6 +53,7 @@ class PolyHart(
     Instantiate(new Memory(cp.memory, externalHome = !cp.hlink.backing))
 
   execution.io.interrupts := hlink.interrupts(0)
+  hlink.idle              := execution.io.idle
   hlink.memory.backing.zip(memory.io.backing).foreach { case (port, backing) => port <> backing }
 
   val requester = Option.when(!cp.hlink.backing)(Instantiate(new Requester(

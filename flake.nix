@@ -20,6 +20,7 @@
             ];
           };
 
+          bemuHostInputs = pkgs.lib.optional (system == "x86_64-linux") pkgs.mimalloc;
           defaultShell = pkgs.mkShell {
             nativeBuildInputs = [ pkgs.pkg-config ];
             # this is needed to build LLVM/libc++, disable the nix injected hardening
@@ -60,7 +61,7 @@
 
               pkgs.xorg-server
               pkgs.jdk8
-            ];
+            ] ++ bemuHostInputs;
             shellHook = ''
               # Must run with cwd at the git checkout. Store copies from toString ./.
               # are unusable for development paths. MCP launcher cds to repo root first.
@@ -223,7 +224,7 @@
               systemTools.git
               systemTools.pnpm
 
-            ];
+            ] ++ bemuHostInputs;
           };
 
           # nix develop
