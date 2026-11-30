@@ -48,14 +48,13 @@ module SyntzuluBridge (
   wire [31:0] result;
   assign weight_request = bank_mode && (state == INPUT_GROUPS || state == COMPUTE);
   wire advance = !weight_request || bank_hit;
-  // Clock gate for the imported IP. The enable is held stable during the high phase.
-  reg  core_enable;
-  always_latch if (!clock) core_enable = advance || reset;
-  wire core_clock = clock & core_enable;
+  wire core_clk_en = advance || reset;
   reg [63:0] word_q, word_qq;
-  always @(posedge core_clock) begin
-    word_q  <= bank_word;
-    word_qq <= word_q;
+  always @(posedge clock) begin
+    if (core_clk_en) begin
+      word_q  <= bank_word;
+      word_qq <= word_q;
+    end
   end
   snn_lp #(
       .WIDTH(16),
@@ -83,7 +82,8 @@ module SyntzuluBridge (
       .bank_weights_en(bank_mode),
       .bank_weights(word_qq),
       .bank_word_addr(weight_address),
-      .clk(core_clock),
+      .clk(clock),
+      .clk_en(core_clk_en),
       .rst(reset),
       .en(feed),
       .active_group_in(|group_bits),
