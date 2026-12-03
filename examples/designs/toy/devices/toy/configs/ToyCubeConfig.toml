@@ -1,0 +1,18 @@
+include = "design.toml"
+
+[[device.harts]]
+include = "../../../harts/toy/configs/default.toml"
+hartId = 0
+
+[device.harts.accelerator]
+include = "../../../harts/toy/configs/acc/default.toml"
+balldomain = "../../../harts/toy/configs/acc/balldomain/cube.toml"
+frontend = "../../../harts/toy/configs/acc/frontend/no-subrob.toml"
+
+[device.harts.accelerator.memdomain]
+include = "../../../harts/toy/configs/acc/memdomain/toy.toml"
+mmio.enable = false
+
+[device.harts.accelerator.memdomain.bank]
+num = 32
+requestPorts = 19

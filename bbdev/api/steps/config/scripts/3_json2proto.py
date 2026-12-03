@@ -78,7 +78,7 @@ def _fill_ball(msg: pb.BallDomain, d: dict[str, Any], bbdir: Path) -> None:
         instance.component = ball["component"]
         root = _derive.ball_root(ball)
         instance.source_path = _rel(bbdir, root)
-        instance.rtl_class = ".".join(_derive.ball_class(root))
+        instance.rtl_class = ".".join(_derive.ball_class(root, ball.get("rtl_class")))
         port = ball["port"]
         instance.in_bw = port["inBW"]
         instance.out_bw = port["outBW"]

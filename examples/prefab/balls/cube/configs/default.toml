@@ -1,0 +1,20 @@
+[ball]
+rtl_class = "examples.balls.cube.CubeBall"
+port = { inBW = 18, outBW = 1, mmioReadBW = 0, mmioWriteBW = 0 }
+instructions = [
+  { mnemonic = "CLEAR_PE", funct7 = 6 },
+  { mnemonic = "LOAD_PE", funct7 = 22 },
+  { mnemonic = "MXMM", funct7 = 69 },
+  { mnemonic = "QUANTIZE", funct7 = 38 },
+]
+
+[host]
+include = "default"
+bankAliasEnable = false
+
+[host.bank]
+num = 32
+entries = 1024
+width = 128
+maskLen = 16
+requestPorts = 19

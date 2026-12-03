@@ -12,6 +12,7 @@ def register(mcp):
         jobs: int = 1,
         config: str | None = None,
         device: str | None = None,
+        workload_toml: str | None = None,
     ) -> str:
         """Batch bemu regression. test: bare-tests|linux-tests. POST /bebop/bemu/batch."""
         if test not in ("bare-tests", "linux-tests"):
@@ -24,6 +25,8 @@ def register(mcp):
             request["config"] = config
         if device is not None:
             request["device"] = device
+        if workload_toml is not None:
+            request["workload-toml"] = workload_toml
         return fmt(
             submit(
                 "/bebop/bemu/batch",

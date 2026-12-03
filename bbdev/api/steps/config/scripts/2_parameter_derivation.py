@@ -94,8 +94,16 @@ def ball_root(ball: dict[str, Any]) -> Path:
     return component_root(ball["param"]["_file"])[0]
 
 
-def ball_class(root: Path) -> tuple[str, str]:
-    """(package, class) of the one Ball implementation under <root>/arch."""
+def ball_class(root: Path, declared: str | None = None) -> tuple[str, str]:
+    """Resolve a declared Ball identity or discover its RTL class."""
+    # An explicit identity permits software-first Ball development.
+    if declared is not None:
+        if not isinstance(declared, str) or not re.fullmatch(
+            r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", declared
+        ):
+            _die(f"{root}: invalid declared rtl_class: {declared!r}")
+        package, name = declared.rsplit(".", 1)
+        return package, name
     classes = []
     for source in sorted((root / "arch").rglob("*Ball.scala")):
         text = source.read_text()
@@ -267,7 +275,7 @@ def _bemu_balls(repo: Path, profiles: list[dict[str, Any]]) -> list[dict[str, st
             if not ball["instructions"]:
                 continue
             root = ball_root(ball)
-            emu_class = f"{ball_class(root)[0]}.{ball['name']}"
+            emu_class = f"{ball_class(root, ball.get('rtl_class'))[0]}.{ball['name']}"
             if emu_class in seen:
                 continue
             seen.add(emu_class)

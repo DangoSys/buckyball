@@ -252,6 +252,8 @@ def ball2json(path: Path) -> dict[str, Any]:
         "instructions": raw["ball"]["instructions"],
         "param": param,
     }
+    if "rtl_class" in raw["ball"]:
+        ball["rtl_class"] = raw["ball"]["rtl_class"]
     return {
         "_file": str(path),
         "includes": includes,
