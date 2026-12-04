@@ -21,4 +21,5 @@ set(IMAGE_PROGRAMS
   0 toy-hart0-ctest-cube_q_emax_test-linux
   0 toy-hart0-ctest-cube_int8_bank_test-linux
   0 toy-hart0-ctest-cube_fp4_bank_test-linux
+  0 toy-toy-mlirtest-bank_cube_int8_scale_rows-linux
   PARENT_SCOPE)
