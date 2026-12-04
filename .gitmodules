@@ -58,5 +58,5 @@
 	url = https://github.com/DangoSys/seed.git
 [submodule "stack"]
 	path = stack
-	url = https://github.com/buddy-compiler/buddy-examples
-	branch = buckyball
+	url = https://github.com/cwrt310/buddy-examples.git
+	branch = model/matrix-game-4-city-racing
