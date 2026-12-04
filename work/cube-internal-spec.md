@@ -225,7 +225,7 @@ toy配置负责Ball注册、端口数、指令编号和bank资源。注册前后
 测试注册位置以当前仓库为准：
 
 - BEMU裸机回归：`examples/designs/toy/devices/toy/sims/device/regression/cube/bemu/workloads-bare.toml`。
-- Verilator小测试回归：`examples/designs/toy/devices/toy/sims/device/regression/verilator/workloads-bare.toml`。
+- Verilator小测试回归：`examples/designs/toy/devices/toy/sims/device/regression/cube/verilator/workloads-bare.toml`。
 - Linux程序构建列表：`examples/designs/toy/devices/toy/sims/device/workloads/image/cube.cmake`中的IMAGE_PROGRAMS；Linux回归清单为同一regression/cube/bemu目录下的`workloads-linux.toml`，选择镜像`toy-test-linux`。
 
 每个阶段通过后进入下一阶段。Stage0审阅后，先完成C测试及BEMU。
