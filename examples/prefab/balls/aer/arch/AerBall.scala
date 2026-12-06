@@ -11,9 +11,9 @@ import framework.generic.contract.configs.BallRouteParam
 import buckyball.balls.aer.{Params => ParametersProto}
 
 /**
- * Zero-wMem Event-Driven AER SNN Ball (Spike Bucketing + Dual-Read Shared Bank).
+ * Shared-Bank Event-Driven AER SNN Ball (Spike Bucketing + Dual-Read Shared Bank).
  *
- * Aligns with Buckyball's shared-Bank memory architecture with 0 KB private weight SRAM:
+ * Aligns with Buckyball's shared-Bank memory architecture without private weight SRAM:
  *   - bankRead(0) (op1_bank): double-buffered 16-bit AER event stream (8 events/beat)
  *   - bankRead(1) (op2_bank): pipelined on-the-fly INT4 weight lookup (32 lanes/beat)
  *   - bankWrite(0) (wr_bank): class spike counters or packed 16-bit AER output
@@ -38,7 +38,7 @@ class AerBall(link: BlinkParam, route: BallRouteParam) extends Module with HasBl
   @public val blink = IO(new BlinkIO(link, route))
   private val io    = blink
 
-  // Single 128-bit beat holds 32 signed INT4 weights (0 KB private weight SRAM).
+  // Single 128-bit beat holds 32 signed INT4 weights.
   private val laneWidth = 32
 
   // Minimal on-chip neuron state registers (~0.12 KB total for 32 lanes).
@@ -207,7 +207,7 @@ class AerBall(link: BlinkParam, route: BallRouteParam) extends Module with HasBl
     }
   }
 
-  // Port 1: bankRead(1) -> Pipelined shared-Bank INT4 weight lookup (0 KB wMem).
+  // Port 1: bankRead(1) -> Pipelined shared-Bank INT4 weight lookup.
   val br1 = io.bankRead(1)
   br1.bank_id  := op2Bank
   br1.rob_id   := robReg

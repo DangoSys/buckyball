@@ -1,5 +1,5 @@
 // Self-contained KISS ctest for AerBall: 3-bucket Spike Bucketing on shared
-// Banks (0 KB private wMem). Accumulates 60 + 60 + 60 = 180 >= threshold 150.
+// Banks. Accumulates 60 + 60 + 60 = 180 >= threshold 150.
 #include "buckyball.h"
 #include <aer.h>
 #include <dma.h>

@@ -1,6 +1,6 @@
 # AerBall UVM Verification
 
-Unified Blink UVM testbench for `AerBall` (`inBW = 2, outBW = 1`, zero private `wMem`).
+Unified Blink UVM testbench for `AerBall` (`inBW = 2, outBW = 1`, shared-Bank weights).
 
 ## Tests
 

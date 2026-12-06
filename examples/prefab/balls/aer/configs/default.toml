@@ -1,4 +1,4 @@
-# Zero-wMem event-driven AER SNN Ball (dual-read shared Bank + Spike Bucketing).
+# Shared-Bank event-driven AER SNN Ball (dual-read shared Bank + Spike Bucketing).
 [ball]
 port = { inBW = 2, outBW = 1, mmioReadBW = 0, mmioWriteBW = 0 }
 instructions = [
