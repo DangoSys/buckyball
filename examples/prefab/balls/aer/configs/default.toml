@@ -1,0 +1,11 @@
+# Zero-wMem event-driven AER SNN Ball (dual-read shared Bank + Spike Bucketing).
+[ball]
+port = { inBW = 2, outBW = 1, mmioReadBW = 0, mmioWriteBW = 0 }
+instructions = [
+  { mnemonic = "AER_RESET", funct7 = 43 },
+  { mnemonic = "AER_CFG", funct7 = 52 },
+  { mnemonic = "AER_RUN", funct7 = 73 },
+]
+
+[host]
+include = "default"
