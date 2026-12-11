@@ -18,14 +18,17 @@ class SCUWriteDPI extends BlackBox with HasBlackBoxInline {
 
   @public
   val io = IO(new Bundle {
-    val clock        = Input(Clock())
-    val reset        = Input(Bool())
-    val uart_hart_id = Input(UInt(32.W))
-    val uart_valid   = Input(Bool())
-    val uart_data    = Input(UInt(8.W))
-    val exit_hart_id = Input(UInt(32.W))
-    val exit_valid   = Input(Bool())
-    val exit_code    = Input(UInt(32.W))
+    val clock         = Input(Clock())
+    val reset         = Input(Bool())
+    val uart_hart_id  = Input(UInt(32.W))
+    val uart_valid    = Input(Bool())
+    val uart_data     = Input(UInt(8.W))
+    val exit_hart_id  = Input(UInt(32.W))
+    val exit_valid    = Input(Bool())
+    val exit_code     = Input(UInt(32.W))
+    val power_hart_id = Input(UInt(32.W))
+    val power_valid   = Input(Bool())
+    val power_on      = Input(Bool())
   })
 
   setInline(
@@ -42,7 +45,10 @@ class SCUWriteDPI extends BlackBox with HasBlackBoxInline {
        |  input  [7:0]  uart_data,
        |  input  [31:0] exit_hart_id,
        |  input         exit_valid,
-       |  input  [31:0] exit_code
+       |  input  [31:0] exit_code,
+       |  input  [31:0] power_hart_id,
+       |  input         power_valid,
+       |  input         power_on
        |);
        |  always @(posedge clock) begin
        |    if (!reset) begin
@@ -55,6 +61,39 @@ class SCUWriteDPI extends BlackBox with HasBlackBoxInline {
        |      end
        |    end
        |  end
+       |
+       |`ifndef SYNTHESIS
+       |  // The power window spans the first open to the last close of all harts. VCS run with +saif
+       |  // gathers switching activity only inside it and ends the simulation when it closes.
+       |  integer          power_open = 0;
+       |  reg              power_closed = 1'b0;
+       |  longint unsigned cycle = 0;
+       |  always @(posedge clock) begin
+       |    cycle <= cycle + 1;
+       |    if (!reset && power_valid) begin
+       |      $$display("[SCU] hart %0d: power window %0s at cycle %0d", power_hart_id, power_on ? "open" : "close", cycle);
+       |      if (power_on) begin
+       |        if (power_closed) $$fatal(1, "[SCU] power window reopened after it closed");
+       |`ifdef VCS
+       |        if (power_open == 0 && $$test$$plusargs("saif")) $$toggle_start();
+       |`endif
+       |        power_open = power_open + 1;
+       |      end else begin
+       |        if (power_open == 0) $$fatal(1, "[SCU] power window closed while not open");
+       |        power_open = power_open - 1;
+       |        if (power_open == 0) begin
+       |          power_closed = 1'b1;
+       |`ifdef VCS
+       |          if ($$test$$plusargs("saif")) begin
+       |            $$toggle_stop();
+       |            $$finish;
+       |          end
+       |`endif
+       |        end
+       |      end
+       |    end
+       |  end
+       |`endif
        |endmodule
     """.stripMargin
   )

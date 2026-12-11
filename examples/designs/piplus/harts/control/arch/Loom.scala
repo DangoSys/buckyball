@@ -15,6 +15,7 @@ class Loom(hartp: HartParam) extends Module {
   @public
   val io = IO(new Bundle {
     val interrupts = Input(new HartInterrupts)
+    val idle       = Output(Bool())
     val coherent   = Vec(2, new chi.RequesterPort(hartp.memory.home.memory.chi))
     val uncached   = new axi4.Port(hartp.memory.uncached.axi)
   })
@@ -23,6 +24,7 @@ class Loom(hartp: HartParam) extends Module {
     Instantiate(new Execution(hartp.execution(directAccelerator = false), localRocc = true))
   val memory:    Instance[MemorySystem] = Instantiate(new MemorySystem(hartp.memory, externalHome = true))
   execution.io.interrupts := io.interrupts
+  io.idle                 := execution.io.idle
   // The hart has no accelerator and no threads: its custom opcodes are illegal, so no command reaches the port.
   val rocc = execution.io.rocc.get
   rocc.cmd.ready                       := false.B

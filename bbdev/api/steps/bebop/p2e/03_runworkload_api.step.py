@@ -24,7 +24,6 @@ async def handler(request: ApiRequest, ctx: FlowContext) -> ApiResponse:
         "bitstream",
         "fpga-location",
         "fpga_location",
-        "multi-fpga",
         "wave",
         "wave-start",
         "diff",

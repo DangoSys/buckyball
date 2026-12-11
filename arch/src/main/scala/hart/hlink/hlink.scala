@@ -18,6 +18,9 @@ class HLinkIO(
 
   val interrupts = Input(Vec(p.harts, new HartInterrupts))
 
+  // Nothing in flight and nothing to do until an input arrives: the bus may stop its clock.
+  val idle = Output(Bool())
+
   val memory = new Bundle {
 
     val coherent = Vec(p.requesters, new chi.RequesterPort(p.line))

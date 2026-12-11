@@ -35,7 +35,9 @@ class Boom(
   val diffTest = simp.diffTest
   @public
   val hlink    = IO(new HLinkIO(Boom.hlink(p)))
-  val native   = Instantiate(new Native)
+  // The core does not report its WFI: its clock is never stopped.
+  hlink.idle := false.B
+  val native = Instantiate(new Native)
   native.io.clock            := clock
   native.io.reset            := reset.asBool
   native.io.io_resetVector   := p.resetVector.U

@@ -57,7 +57,9 @@ int main(void) {
       b[32 + n * ROW + K + i / 32] = (uint8_t)exp_b(n, i / 32);
     }
 
+  bb_power_window(1);
   bb_thread_run(run, 0);
+  bb_power_window(0);
 
   for (int m = 0; m < M; ++m)
     for (int n = 0; n < N; ++n) {

@@ -1,12 +1,12 @@
 import mill._
-import $file.debug.{build => debug_build}
-import $file.frontend.{build => frontend_build}
-import $file.gpdomain.{build => gpdomain_build}
-import $file.memdomain.{build => memdomain_build}
+import $file.semicouple.debug.{build => debug_build}
+import $file.semicouple.frontend.{build => frontend_build}
+import $file.semicouple.gpdomain.{build => gpdomain_build}
+import $file.semicouple.memdomain.{build => memdomain_build}
 
 def sources = T.sources(
   Seq(
-    PathRef(millSourcePath / os.RelPath("memdomain/toddr/DmaPort.scala"))
+    PathRef(millSourcePath / os.RelPath("semicouple/memdomain/toddr/DmaPort.scala"))
   ) ++
   debug_build.sources() ++
   frontend_build.sources() ++

@@ -37,6 +37,8 @@ class Execution(b: ExecutionParam, localRocc: Boolean) extends Module {
     val workDrained  = Input(Bool())
     val fault        = Option.when(b.directAccelerator)(Flipped(new DmaFaultControl))
     val retirement   = Valid(new Retirement)
+    // Waiting for an interrupt with no accelerator work left: only an input can wake it.
+    val idle         = Output(Bool())
   })
 
   val sequencer:   Instance[Sequencer]    = Instantiate(new Sequencer(b, localRocc))
@@ -59,6 +61,7 @@ class Execution(b: ExecutionParam, localRocc: Boolean) extends Module {
   sequencer.io.fault.zip(io.fault).foreach { case (child, parent) => child <> parent }
   io.retirement            := sequencer.io.retirement
   sequencer.io.workDrained := io.workDrained
+  io.idle                  := sequencer.io.sleeping && io.workDrained
 
   io.fetch <> sequencer.io.fetch
   io.data <> sequencer.io.memory

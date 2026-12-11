@@ -74,12 +74,15 @@ LogicalResult MatmulMxint8Op::lowerToInstructions(OpBuilder &builder) {
   if (a == b || a == c || b == c)
     return emitOpError("matmul_mxint8 requires distinct banks");
   // A at aBase (20-33), B at bank row 0, C's rows cPitch (34-47) apart from
-  // cBase (48-61).
+  // cBase (48-61). Reading the old C writes C in place (rs1[63]): a renamed C
+  // would hold the old and the new value at once, one physical bank more
+  // than the allocation counts, which deadlocks a thread whose banks are full.
+  // Each tile reads its old C rows before it writes them.
   emitInstruction(
       builder, loc, target::getFunct7("MXINT8MM"),
       constantI64(builder, loc,
                   bankFields({a, b}, c, accumulate || bias, k) |
-                      field(getUpdate(), 63, 63)),
+                      field(getUpdate() || accumulate || bias, 63, 63)),
       constantI64(builder, loc,
                   field(m, 0, 9) | field(n, 10, 19) | field(aBase, 20, 33) |
                       field(cPitch, 34, 47) | field(cBase, 48, 61) |

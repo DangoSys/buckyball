@@ -63,8 +63,9 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
         return
 
     try:
-        netlist = os.path.join(analysis_dir, "outputs", f"{top_module}.v")
-        sdc = os.path.join(analysis_dir, "outputs", f"{top_module}.sdc")
+        # The area run's netlist and the constraints DC wrote for it.
+        netlist = os.path.join(input_data["area_dir"], f"{top_module}.v")
+        sdc = os.path.join(input_data["area_dir"], f"{top_module}.sdc")
         contract = get_tapeout_contract(
             get_buckyball_path(),
             input_data.get("design"),

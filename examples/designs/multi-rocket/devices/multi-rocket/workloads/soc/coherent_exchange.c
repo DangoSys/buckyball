@@ -10,6 +10,10 @@ int main(void) {
   uintptr_t hart;
   asm volatile("csrr %0, mhartid" : "=r"(hart));
   unsigned slot = bb_hart_slot(hart);
+  // Every hart opens and closes the power window of its own SCU.
+  volatile uint32_t *power =
+      (volatile uint32_t *)(0x60000000UL + (hart << 18) + 0x10000);
+  *power = 1;
   for (unsigned round = 0; round < 2; ++round) {
     uint64_t value = 0x5a000000ULL + round * 0x10000 + slot * 9;
     payload[slot][0] = value;
@@ -27,5 +31,6 @@ int main(void) {
            BB_NUM_HARTS) {
     }
   }
+  *power = 0;
   return __atomic_load_n(&failed, __ATOMIC_ACQUIRE);
 }

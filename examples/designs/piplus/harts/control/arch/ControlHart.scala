@@ -25,6 +25,7 @@ class ControlHart(hartp: HartParam) extends Module with HasHLink {
   val loom: Instance[Loom] = Instantiate(new Loom(hartp))
 
   loom.io.interrupts := hlink.interrupts(0)
+  hlink.idle         := loom.io.idle
   hlink.memory.uncached <> loom.io.uncached
 
   val requester = Instantiate(new Requester(

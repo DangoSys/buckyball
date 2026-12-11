@@ -24,6 +24,7 @@ class Loom(hartp: HartParam, rocketp: RocketParam) extends Module {
       Flipped(new MemCtrl(hartp.memory.dcache.tracking, hartp.memory.memoryAccess.walker))
     val coherent      = Vec(2, new chi.RequesterPort(hartp.memory.home.memory.chi))
     val uncached      = new axi4.Port(hartp.memory.uncached.axi)
+    val idle          = Output(Bool())
   })
 
   val execution: Instance[Execution] = Instantiate(new Execution(rocketp, commandsEnabled = true))
@@ -38,6 +39,7 @@ class Loom(hartp: HartParam, rocketp: RocketParam) extends Module {
   memory.io.dma.get <> io.memory
   io.coherent <> memory.io.coherent
   io.uncached <> memory.io.uncached
+  io.idle                  := execution.io.idle
 
   val rocc    = execution.io.rocc
   val command = io.commands.command

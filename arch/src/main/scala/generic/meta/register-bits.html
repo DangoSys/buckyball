@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Meta 寄存器位分布</title>
+  <style>
+    :root { color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      padding: clamp(1rem, 4vw, 3rem);
+      max-width: 90rem;
+      font: 1rem/1.5 system-ui, sans-serif;
+      color: light-dark(#15243a, #e1eaf6);
+      background: light-dark(#f5f7fb, #121b2a);
+    }
+    h1 { margin: 0; font-size: 1.6rem; }
+    h2 { margin: 1.5rem 0 .55rem; font: 600 1.1rem monospace; }
+    p { margin: .4rem 0 1.5rem; }
+    .scroll {
+      overflow-x: auto;
+      border: 1px solid light-dark(#c1cee0, #516982);
+      border-radius: .6rem;
+      background: light-dark(#fff, #192536);
+    }
+    .scroll:focus-visible { outline: 2px solid #5584d9; outline-offset: 3px; }
+    table { border-collapse: collapse; min-width: max-content; text-align: center; }
+    th, td {
+      padding: .55rem .8rem;
+      white-space: nowrap;
+      border-inline-end: 1px solid light-dark(#c1cee0, #516982);
+    }
+    th {
+      font: 600 .8rem monospace;
+      color: light-dark(#234574, #bed5f4);
+      background: light-dark(#e1ebfb, #263c59);
+    }
+    td { border-block-start: 1px solid light-dark(#c1cee0, #516982); }
+    td:has(code.reserved) {
+      color: light-dark(#4c5c70, #b2becd);
+      background: light-dark(#eef1f5, #283241);
+    }
+  </style>
+</head>
+<body>
+  <h1>Meta 寄存器位分布</h1>
+  <p>从高位到低位排列。宽度不足时可左右滑动。灰色字段为保留位。</p>
+<section id="mstatus">
+  <h2>mstatus</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="mstatus 位分布">
+<table aria-label="mstatus 位分布">
+  <thead>
+    <tr>
+      <th scope="col">63</th>
+      <th scope="col">62:38</th>
+      <th scope="col">37</th>
+      <th scope="col">36</th>
+      <th scope="col">35:34</th>
+      <th scope="col">33:32</th>
+      <th scope="col">31:23</th>
+      <th scope="col">22</th>
+      <th scope="col">21</th>
+      <th scope="col">20</th>
+      <th scope="col">19</th>
+      <th scope="col">18</th>
+      <th scope="col">17</th>
+      <th scope="col">16:15</th>
+      <th scope="col">14:13</th>
+      <th scope="col">12:11</th>
+      <th scope="col">10:9</th>
+      <th scope="col">8</th>
+      <th scope="col">7</th>
+      <th scope="col">6</th>
+      <th scope="col">5</th>
+      <th scope="col">4</th>
+      <th scope="col">3</th>
+      <th scope="col">2</th>
+      <th scope="col">1</th>
+      <th scope="col">0</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>sd</code></td>
+      <td><code class="reserved">reserved4</code></td>
+      <td><code>mbe</code></td>
+      <td><code>sbe</code></td>
+      <td><code>sxl</code></td>
+      <td><code>uxl</code></td>
+      <td><code class="reserved">reserved3</code></td>
+      <td><code>tsr</code></td>
+      <td><code>tw</code></td>
+      <td><code>tvm</code></td>
+      <td><code>mxr</code></td>
+      <td><code>sum</code></td>
+      <td><code>mprv</code></td>
+      <td><code>xs</code></td>
+      <td><code>fs</code></td>
+      <td><code>mpp</code></td>
+      <td><code>vs</code></td>
+      <td><code>spp</code></td>
+      <td><code>mpie</code></td>
+      <td><code>ube</code></td>
+      <td><code>spie</code></td>
+      <td><code class="reserved">reserved2</code></td>
+      <td><code>mie</code></td>
+      <td><code class="reserved">reserved1</code></td>
+      <td><code>sie</code></td>
+      <td><code class="reserved">reserved0</code></td>
+    </tr>
+  </tbody>
+</table>
+  </div>
+</section>
+
+<section id="InterruptBits">
+  <h2>InterruptBits</h2>
+  <div class="scroll" tabindex="0" role="region" aria-label="InterruptBits 位分布">
+<table aria-label="InterruptBits 位分布">
+  <thead>
+    <tr>
+      <th scope="col">63:12</th>
+      <th scope="col">11</th>
+      <th scope="col">10</th>
+      <th scope="col">9</th>
+      <th scope="col">8</th>
+      <th scope="col">7</th>
+      <th scope="col">6</th>
+      <th scope="col">5</th>
+      <th scope="col">4</th>
+      <th scope="col">3</th>
+      <th scope="col">2</th>
+      <th scope="col">1</th>
+      <th scope="col">0</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code class="reserved">reserved6</code></td>
+      <td><code>machineExternal</code></td>
+      <td><code class="reserved">reserved5</code></td>
+      <td><code>supervisorExternal</code></td>
+      <td><code class="reserved">reserved4</code></td>
+      <td><code>machineTimer</code></td>
+      <td><code class="reserved">reserved3</code></td>
+      <td><code>supervisorTimer</code></td>
+      <td><code class="reserved">reserved2</code></td>
+      <td><code>machineSoftware</code></td>
+      <td><code class="reserved">reserved1</code></td>
+      <td><code>supervisorSoftware</code></td>
+      <td><code class="reserved">reserved0</code></td>
+    </tr>
+  </tbody>
+</table>
+  </div>
+</section>
+</body>
+</html>

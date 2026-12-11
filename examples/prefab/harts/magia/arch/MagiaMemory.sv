@@ -91,6 +91,9 @@ module MagiaMemory
   end
 
   for (genvar i = 0; i < NumPorts; i++) begin : gen_L2_ni
+    // DC takes no assignment pattern in a port connection.
+    id_t l2_id;
+    assign l2_id = '{x: 0, y: i, port_id: 0};
     floo_nw_chimney #(
         .AxiCfgN             (AxiCfgN),
         .AxiCfgW             (AxiCfgW),
@@ -135,7 +138,7 @@ module MagiaMemory
         .axi_wide_in_rsp_o   (),
         .axi_wide_out_req_o  (l2_wide_data_req[i]),
         .axi_wide_out_rsp_i  (l2_wide_data_rsp[i]),
-        .id_i                ('{x: 0, y: i, port_id: 0}),
+        .id_i                (l2_id),
         .route_table_i       ('0),
         .floo_req_o          (noc_req_o[i]),
         .floo_rsp_i          (noc_rsp_i[i]),

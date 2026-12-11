@@ -16,9 +16,10 @@ class Clint(p: ClintParams) extends Module {
 
   @public
   val io = IO(new Bundle {
-    val port = new DevicePort
-    val msip = Output(Vec(n, Bool()))
-    val mtip = Output(Vec(n, Bool()))
+    val port  = new DevicePort
+    val msip  = Output(Vec(n, Bool()))
+    val mtip  = Output(Vec(n, Bool()))
+    val mtime = Output(UInt(64.W))
   })
 
   val msip     = RegInit(VecInit(Seq.fill(n)(false.B)))
@@ -63,7 +64,8 @@ class Clint(p: ClintParams) extends Module {
     io.mtip(i) := mtime >= mtimecmp(i)
   }
   register(2 * n, 0xbff8, mtime, v => mtime := v, wide = true)
+  io.mtime := mtime
 
-  io.port.read := Mux1H(hits, reads)
+  io.port.read  := Mux1H(hits, reads)
   io.port.error := !hits.asUInt.orR
 }

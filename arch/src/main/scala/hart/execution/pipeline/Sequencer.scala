@@ -49,6 +49,8 @@ class Sequencer(b: ExecutionParam, localRocc: Boolean) extends Module {
     // The DMA page fault the directly attached accelerator is stalled on.
     val fault        = Option.when(b.directAccelerator)(Flipped(new DmaFaultControl))
     val retirement   = Valid(new Retirement)
+    // Waiting for an interrupt (WFI).
+    val sleeping     = Output(Bool())
     val fetch        = Flipped(new VirtualPort(b.memoryAccess))
     val memory       = Flipped(new VirtualPort(b.memoryAccess.copy(lineBits = 0)))
     val timeRequest  = Decoupled(new UncachedRequest(b.memoryAccess.memory))
@@ -211,7 +213,8 @@ class Sequencer(b: ExecutionParam, localRocc: Boolean) extends Module {
 
   when(state === starting) { pc := resetVector.U(64.W); state := fetchLow }
   when(state === fetchLow && io.privileged.interrupt.valid) {
-    trap.pc := pc; trap.cause := io.privileged.interrupt.bits; trap.value := 0.U; state := trapped
+    trap.pc := pc; trap.cause := io.privileged.interrupt.bits; trap.value := io.privileged.interruptValue;
+    state   := trapped
   }
   when(io.fetch.request.fire)(state := Mux(state === fetchHigh, waitHigh, waitLow))
   when(io.fetch.response.fire) {
@@ -373,7 +376,7 @@ class Sequencer(b: ExecutionParam, localRocc: Boolean) extends Module {
     }
   }
 
-  when(io.memory.request.fire)(state             := waitMemory)
+  when(io.memory.request.fire)(state := waitMemory)
   when(io.memory.response.fire) {
     val response = io.memory.response.bits
     when(response.misaligned || response.pageFault || response.accessFault) {
@@ -399,16 +402,25 @@ class Sequencer(b: ExecutionParam, localRocc: Boolean) extends Module {
         writeData    := io.floating.response.bits.data; commit           := true.B
       }
   }
-  when(state === fence && io.workDrained)(commit := true.B)
+
+  // An accelerator stalled on a DMA page fault has moved no data; the handler, more privileged
+  // than the instruction, fences past it to resolve the fault.
+  val drained = io.workDrained || io.fault.map(f =>
+    f.fault.valid && io.privileged.privilege > f.fault.bits.privilege
+  ).getOrElse(false.B)
+
+  when(state === fence && drained)(commit := true.B)
   // Waits on accelerator work or on a memory request held for it take interrupts precisely: the
   // instruction has had no effect and runs again after the trap. A stalled accelerator DMA
   // raises one.
-  val held = state === fence && !io.workDrained || state === sendMemory && !io.memory.request.fire ||
+  val held = state === fence && !drained || state === sendMemory && !io.memory.request.fire ||
     state === sendCommand && !(if (localRocc) io.rocc.get.cmd.fire else io.controller.get.command.fire)
   when(held && io.privileged.interrupt.valid) {
-    trap.pc := pc; trap.cause := io.privileged.interrupt.bits; trap.value := 0.U; state := trapped
+    trap.pc := pc; trap.cause := io.privileged.interrupt.bits; trap.value := io.privileged.interruptValue;
+    state   := trapped
   }
   when(state === sleeping && io.privileged.wake)(state := fetchLow)
+  io.sleeping := state === sleeping
   when(commit) {
     pc                                                         := nextPc
     when(!(state === execute && insn === "h10500073".U))(state := fetchLow)

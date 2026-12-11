@@ -125,7 +125,10 @@ def generate_sram(
     src = build_dir / "mems.conf"
     if not src.is_file():
         raise FileNotFoundError(f"missing elaborator mems.conf: {src}")
-    mems = src.read_text()
+    # Native cores emitted on their own list their memories beside the design's.
+    mems = "".join(
+        path.read_text() for path in [src, *sorted(build_dir.glob("*.mems.conf"))]
+    )
     reachable, _ = source_scope(Path(source_list).read_text().splitlines(), top_module)
     selected = "".join(
         line + "\n"

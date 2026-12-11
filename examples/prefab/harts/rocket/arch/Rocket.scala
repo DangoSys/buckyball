@@ -38,8 +38,9 @@ class Rocket(
   @public
   val hlink = IO(new HLinkIO(config.hlink))
 
-  val execution: Instance[Execution]    = Instantiate(new Execution(config, config.acc.nonEmpty))
-  val memory:    Instance[MemorySystem] = Instantiate(new MemorySystem(config.memory, !config.hlink.backing))
+  val execution: Instance[Execution] = Instantiate(new Execution(config, config.acc.nonEmpty))
+  hlink.idle := execution.io.idle
+  val memory: Instance[MemorySystem] = Instantiate(new MemorySystem(config.memory, !config.hlink.backing))
   execution.io.interrupts  := hlink.interrupts(0)
   memory.io.fetch <> execution.io.fetch
   memory.io.memory <> execution.io.data
@@ -86,7 +87,12 @@ class Rocket(
         gp.io.ball.response <> domain.io.operator.get.response
       }
       frontend.io.rocc <> execution.io.rocc
-      memory.io.commandAllowed := !frontend.io.rocc.busy
+      // An accelerator stalled on a DMA page fault has moved no data: the accesses of the
+      // handler, more privileged than the instruction, go on so it can resolve the fault; the
+      // interlock still orders them against the ranges the instruction declared. The program's
+      // own accesses wait, and take the fault's interrupt.
+      memory.io.commandAllowed := !frontend.io.rocc.busy || memDomain.io.fault.fault.valid &&
+        execution.io.data.request.bits.privilege > memDomain.io.fault.fault.bits.privilege
       domain.io.issue <> frontend.io.ballRequest
       frontend.io.ballCompletion <> domain.io.complete
       memDomain.io.ball <> domain.io.memory

@@ -48,7 +48,13 @@ class Native extends BlackBox with HasBlackBoxPath {
     val peripheralsAXI = Vec(1, new Native.Bus(31))
   })
 
-  val manifest = Paths.get(getClass.getResource("/gemmini/filelist.f").toURI)
-  val files    = Using.resource(Source.fromFile(manifest.toFile))(_.getLines().filter(_.nonEmpty).toVector)
-  files.foreach(file => addPath(manifest.getParent.resolve(file.stripPrefix("./")).toString))
+  // The core, the models of its memories, and the list synthesis maps those memories with.
+  for (
+    manifest <-
+      Seq("/gemmini/filelist.f", "/gemmini/memories/filelist.f").map(f => Paths.get(getClass.getResource(f).toURI))
+  ) {
+    val files = Using.resource(Source.fromFile(manifest.toFile))(_.getLines().filter(_.nonEmpty).toVector)
+    files.foreach(file => addPath(manifest.getParent.resolve(file.stripPrefix("./")).toString))
+  }
+  addPath(Paths.get(getClass.getResource("/gemmini/GemminiHart.mems.conf").toURI).toString)
 }

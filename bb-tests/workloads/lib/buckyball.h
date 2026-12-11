@@ -23,6 +23,10 @@ static inline void multithread(int target_hart_id) {
 extern "C" {
 #endif
 
+// Opens (1) or closes (0) the power measurement window in the SCU of this
+// hart. Power covers the first open to the last close over all harts.
+void bb_power_window(int on);
+
 // Utility functions
 void init_u8_random_matrix(elem_t *matrix, int rows, int cols, int seed);
 void init_u32_random_matrix(result_t *matrix, int rows, int cols, int seed);

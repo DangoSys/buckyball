@@ -111,3 +111,12 @@ name = "chipyard_sram_256x64"
 words = 256
 mux = 8
 bits = 64
+
+# The scratchpad, accumulator and L1 data arrays of the native core: masked
+# 128-bit rows, deep enough that small macros would multiply the periphery.
+[[tapeout.sram]]
+name = "chipyard_sram_1024x128"
+words = 1024
+mux = 8
+bits = 128
+bitwrite = true

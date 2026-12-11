@@ -41,6 +41,8 @@ class XiangShan(
 
   @public
   val hlink = IO(new HLinkIO(XiangShan.hlink(p)))
+  // The core does not report its WFI: its clock is never stopped.
+  hlink.idle := false.B
 
   val native = Instantiate(new Native)
   native.io.clock := clock

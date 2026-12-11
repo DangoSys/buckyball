@@ -25,6 +25,7 @@ class Loom(hartp: RocketParam) extends Module {
     val memory     = Flipped(new MemCtrl(hartp.memory.dcache.tracking, hartp.memory.memoryAccess.walker))
     val fault      = Flipped(new DmaFaultControl)
     val uncached   = new axi4.Port(hartp.memory.uncached.axi)
+    val idle       = Output(Bool())
 
     val backing = new Bundle {
       val request  = Decoupled(new LineRequest(hartp.memory.home.memory.chi))
@@ -45,9 +46,15 @@ class Loom(hartp: RocketParam) extends Module {
   memory.io.probe.get <> execution.io.probe
   memory.io.timeRequest <> execution.io.timeRequest
   execution.io.timeResponse <> memory.io.timeResponse
-  memory.io.commandAllowed := !io.rocc.busy
+  // An accelerator stalled on a DMA page fault has moved no data: the accesses of the handler,
+  // more privileged than the instruction, go on so it can resolve the fault; the interlock
+  // still orders them against the ranges the instruction declared. The program's own accesses
+  // wait, and take the fault's interrupt.
+  memory.io.commandAllowed := !io.rocc.busy || io.fault.fault.valid &&
+    execution.io.data.request.bits.privilege > io.fault.fault.bits.privilege
   memory.io.services <> io.memory
   io.uncached <> memory.io.uncached
   io.backing <> memory.io.backing.get
+  io.idle                  := execution.io.idle
 
 }

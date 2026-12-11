@@ -28,12 +28,13 @@ class MemoryContext(permission: PmpParams) extends Bundle {
 
 /**
  * The DMA page fault of an accelerator instruction: its virtual address, whether it is a store,
- * and the satp the instruction was issued under.
+ * and the satp and the effective privilege the instruction was issued under.
  */
 class DmaPageFault extends Bundle {
-  val write   = Bool()
-  val address = UInt(64.W)
-  val satp    = UInt(64.W)
+  val write     = Bool()
+  val address   = UInt(64.W)
+  val satp      = UInt(64.W)
+  val privilege = UInt(2.W)
 }
 
 /**
