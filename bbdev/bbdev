@@ -148,8 +148,8 @@ WORKFLOW_COMMANDS = {
         ),
         "batch": (
             'Run Bebop BEMU batch regression. Args: "[--config <config>] (--device <device> |'
-            ' --hart <hart>) --test <bare-tests|linux-tests> [--all-trace] [--jobs <num>]"; --all-trace'
-            " turns on every trace (itrace, mtrace, ctrace, banktrace)"
+            " --hart <hart>) --test <bare-tests|linux-tests> [--workload-toml <path>]"
+            ' [--all-trace] [--jobs <num>]"; --all-trace turns on every trace (itrace, mtrace, ctrace, banktrace)'
         ),
     },
     "bebop-verilator": {

@@ -1,0 +1,13 @@
+[[balls]]
+id = 0
+name = "CubeBall"
+component = "cube"
+rtl_class = "examples.balls.cube.CubeBall"
+param = "../../../../../../../prefab/balls/cube/configs/default.toml"
+port = { inBW = 18, outBW = 1, mmioReadBW = 0, mmioWriteBW = 0 }
+instructions = [
+  { mnemonic = "CLEAR_PE", funct7 = 6 },
+  { mnemonic = "LOAD_PE", funct7 = 22 },
+  { mnemonic = "MXMM", funct7 = 69 },
+  { mnemonic = "QUANTIZE", funct7 = 38 },
+]

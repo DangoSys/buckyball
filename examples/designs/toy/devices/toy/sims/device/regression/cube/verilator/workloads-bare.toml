@@ -1,0 +1,23 @@
+[workloads]
+tests = [
+  "toy-hart0-ctest-cube_int8_unit_test-baremetal",
+  "toy-hart0-ctest-cube_int8_layout_test-baremetal",
+  "toy-hart0-ctest-cube_fp4_pair_test-baremetal",
+  "toy-hart0-ctest-cube_load_clear_test-baremetal",
+  "toy-hart0-ctest-cube_accumulate_test-baremetal",
+  "toy-hart0-ctest-cube_scale_direct_test-baremetal",
+  "toy-hart0-ctest-cube_scale_extremes_test-baremetal",
+  "toy-hart0-ctest-cube_scale_rows_test-baremetal",
+  "toy-hart0-ctest-cube_address_edges_test-baremetal",
+  "toy-hart0-ctest-cube_fp16_rne_test-baremetal",
+  "toy-hart0-ctest-cube_fp4_fused_test-baremetal",
+  "toy-hart0-ctest-cube_fp4_cancel_test-baremetal",
+  "toy-hart0-ctest-cube_fp16_saturate_test-baremetal",
+  "toy-hart0-ctest-cube_fp16_subnormal_test-baremetal",
+  "toy-hart0-ctest-cube_quant_int8_test-baremetal",
+  "toy-hart0-ctest-cube_quant_fp4_test-baremetal",
+  "toy-hart0-ctest-cube_q_sequence_test-baremetal",
+  "toy-hart0-ctest-cube_quant_reuse_test-baremetal",
+  "toy-hart0-ctest-cube_fp4_rne20_test-baremetal",
+  "toy-hart0-ctest-cube_q_emax_test-baremetal",
+]

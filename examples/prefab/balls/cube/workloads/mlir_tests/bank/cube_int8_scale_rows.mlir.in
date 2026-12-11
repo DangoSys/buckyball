@@ -1,0 +1,45 @@
+// CHECK-LABEL: func.func @cube_int8_scale_rows
+// CHECK: bbacc.mset <{alloc = true, bank = 1 : i64, col = 9 : i64, row = 1 : i64}>
+// CHECK-NEXT: bbacc.mset <{alloc = true, bank = 2 : i64, col = 9 : i64, row = 1 : i64}>
+// CHECK-NEXT: bbacc.mset <{alloc = true, bank = 3 : i64, col = 1 : i64, row = 1 : i64}>
+// CHECK: bbacc.mvin_group {{.*}} <{bank = 1 : i64, depth = @CUBE_SCALE_ROWS@ : i64, group = 8 : i64, stride = 1 : i64}>
+// CHECK: bbacc.mvin_group {{.*}} <{bank = 2 : i64, depth = @CUBE_SCALE_ROWS@ : i64, group = 8 : i64, stride = 1 : i64}>
+// CHECK: cube_ball.clear_pe
+// CHECK-NEXT: cube_ball.load_pe <{group = 0 : i64, input = 3 : i64, row = 1 : i64}>
+// CHECK-NEXT: cube_ball.mxmm <{a = 1 : i64, append_q = false, b = 2 : i64, blocks = @BANK_LINES@ : i64, fp4 = false, group = 0 : i64, output = 3 : i64, row = 1 : i64}>
+// CHECK-NEXT: bbacc.mvout {{.*}} <{bank = 3 : i64, depth = 4 : i64, stride = 1 : i64}>
+func.func @cube_int8_scale_rows(
+    %elements: memref<@BANK_LINES@x16xi8>, %scales: memref<@CUBE_SCALE_ROWS@x16xi8>,
+    %initial: memref<4x8xi16>, %result: memref<4x8xi16>)
+    attributes {llvm.emit_c_interface} {
+  %a = bbacc.bank_alloc <{row = 1 : i64, col = 9 : i64}>
+  %b = bbacc.bank_alloc <{row = 1 : i64, col = 9 : i64}>
+  %d = bbacc.bank_alloc <{row = 1 : i64, col = 1 : i64}>
+  %a0 = bbacc.bank_mvin_group %elements, %a <{depth = @BANK_LINES@ : i64, group = 0 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %a1 = bbacc.bank_mvin_group %elements, %a0 <{depth = @BANK_LINES@ : i64, group = 1 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %a2 = bbacc.bank_mvin_group %elements, %a1 <{depth = @BANK_LINES@ : i64, group = 2 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %a3 = bbacc.bank_mvin_group %elements, %a2 <{depth = @BANK_LINES@ : i64, group = 3 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %a4 = bbacc.bank_mvin_group %elements, %a3 <{depth = @BANK_LINES@ : i64, group = 4 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %a5 = bbacc.bank_mvin_group %elements, %a4 <{depth = @BANK_LINES@ : i64, group = 5 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %a6 = bbacc.bank_mvin_group %elements, %a5 <{depth = @BANK_LINES@ : i64, group = 6 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %a7 = bbacc.bank_mvin_group %elements, %a6 <{depth = @BANK_LINES@ : i64, group = 7 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %a8 = bbacc.bank_mvin_group %scales, %a7 <{depth = @CUBE_SCALE_ROWS@ : i64, group = 8 : i64, stride = 1 : i64}> : memref<@CUBE_SCALE_ROWS@x16xi8>
+  %b0 = bbacc.bank_mvin_group %elements, %b <{depth = @BANK_LINES@ : i64, group = 0 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %b1 = bbacc.bank_mvin_group %elements, %b0 <{depth = @BANK_LINES@ : i64, group = 1 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %b2 = bbacc.bank_mvin_group %elements, %b1 <{depth = @BANK_LINES@ : i64, group = 2 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %b3 = bbacc.bank_mvin_group %elements, %b2 <{depth = @BANK_LINES@ : i64, group = 3 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %b4 = bbacc.bank_mvin_group %elements, %b3 <{depth = @BANK_LINES@ : i64, group = 4 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %b5 = bbacc.bank_mvin_group %elements, %b4 <{depth = @BANK_LINES@ : i64, group = 5 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %b6 = bbacc.bank_mvin_group %elements, %b5 <{depth = @BANK_LINES@ : i64, group = 6 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %b7 = bbacc.bank_mvin_group %elements, %b6 <{depth = @BANK_LINES@ : i64, group = 7 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
+  %b8 = bbacc.bank_mvin_group %scales, %b7 <{depth = @CUBE_SCALE_ROWS@ : i64, group = 8 : i64, stride = 1 : i64}> : memref<@CUBE_SCALE_ROWS@x16xi8>
+  %c = bbacc.bank_mvin %initial, %d <{depth = 4 : i64, stride = 1 : i64}> : memref<4x8xi16>
+  cube_ball.bank_clear_pe
+  cube_ball.bank_load_pe %c <{group = 0 : i64, row = 1 : i64}>
+  %computed = cube_ball.bank_mxmm %a8, %b8 -> %c <{blocks = @BANK_LINES@ : i64, group = 0 : i64, row = 1 : i64, fp4 = false, append_q = false}>
+  %stored = bbacc.bank_mvout %result, %computed <{depth = 4 : i64, stride = 1 : i64}> : memref<4x8xi16>
+  bbacc.bank_release %a8
+  bbacc.bank_release %b8
+  bbacc.bank_release %stored
+  return
+}

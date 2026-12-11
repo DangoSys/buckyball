@@ -1,4 +1,13 @@
 # Linux programs installed into the toy rootfs, each with the hart it runs on.
+file(READ "${IMAGE_OUTPUT}/generated/config/config.json" TOY_IMAGE_CONFIG)
+string(JSON TOY_IMAGE_BALL_COUNT LENGTH "${TOY_IMAGE_CONFIG}" device harts 0 accelerator balldomain balls)
+if(TOY_IMAGE_BALL_COUNT EQUAL 1)
+  string(JSON TOY_IMAGE_BALL GET "${TOY_IMAGE_CONFIG}" device harts 0 accelerator balldomain balls 0 component)
+  if(TOY_IMAGE_BALL STREQUAL "cube")
+    include("${CMAKE_CURRENT_LIST_DIR}/cube.cmake")
+    return()
+  endif()
+endif()
 set(IMAGE_PROGRAMS
   0 toy-hart0-ctest-mxint8act-linux
   0 toy-hart0-ctest-mxint8act_rows-linux

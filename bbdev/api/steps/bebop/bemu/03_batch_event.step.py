@@ -81,7 +81,12 @@ async def handler(input_data: dict, ctx: FlowContext) -> None:
     test_type = input_data.get("test", "bare-tests")
     try:
         workload_toml = resolve_workload_toml(
-            design, "bemu", test_type, bbdir, selection=input_data["target"]
+            design,
+            "bemu",
+            test_type,
+            bbdir,
+            selection=input_data["target"],
+            workload_toml=input_data.get("workload-toml"),
         )
     except ValueError as e:
         ctx.logger.error(str(e))

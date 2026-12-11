@@ -17,7 +17,16 @@ def resolve_workload_toml(
     diff: bool = False,
     *,
     selection: str,
+    workload_toml: str | None = None,
 ) -> str:
+    if workload_toml is not None:
+        if not isinstance(workload_toml, str) or not workload_toml.strip():
+            raise ValueError("workload TOML must be a nonempty path")
+        root = Path(bbdir or get_buckyball_path())
+        path = (root / workload_toml).resolve()
+        if not path.is_file():
+            raise ValueError(f"regression workload toml does not exist: {path}")
+        return str(path)
     if test_type == "bare-tests":
         suffix = "bare"
     elif test_type == "linux-tests":
