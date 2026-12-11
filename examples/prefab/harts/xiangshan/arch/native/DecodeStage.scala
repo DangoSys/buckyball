@@ -98,7 +98,7 @@ class DecodeStage(implicit p: Parameters) extends XSModule with HasPerfEvents wi
   /** mask off decoded instructions that can not be accepted */
   val noMoreThanRenameReady: Vec[Bool] = VecInit(complexNumAddLocation.map(x => x <= readyCounter))
 
-  /** existance of complex instructions among first few simple decoders' results, which needs decoding */
+  /** existence of complex instructions among first few simple decoders' results, which needs decoding */
   val complexValid = VecInit((isComplexVec zip noMoreThanRenameReady).map(x => x._1 & x._2)).asUInt.orR
 
   /** selected complex instruction for complex decoder */
