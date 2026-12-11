@@ -1,0 +1,1 @@
+add_buckyball_ctest(aer_bucket_test.c)
