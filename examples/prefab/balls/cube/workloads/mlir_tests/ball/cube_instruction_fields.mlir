@@ -6,10 +6,10 @@
 // CHECK-DAG: %[[MXMM_RS2:.*]] = arith.constant 50462727 : i64
 // CHECK-DAG: %[[Q_RS1:.*]] = arith.constant -9223372036850581504 : i64
 // CHECK-DAG: %[[Q_RS2:.*]] = arith.constant 283678295326725 : i64
-// CHECK-DAG: %[[CLEAR:.*]] = llvm.mlir.constant(6 : i32) : i32
-// CHECK-DAG: %[[LOAD:.*]] = llvm.mlir.constant(22 : i32) : i32
-// CHECK-DAG: %[[MXMM:.*]] = llvm.mlir.constant(69 : i32) : i32
-// CHECK-DAG: %[[Q:.*]] = llvm.mlir.constant(38 : i32) : i32
+// CHECK-DAG: %[[CLEAR:.*]] = llvm.mlir.constant([[CLEAR_FUNCT]] : i32) : i32
+// CHECK-DAG: %[[LOAD:.*]] = llvm.mlir.constant([[LOAD_FUNCT]] : i32) : i32
+// CHECK-DAG: %[[MXMM:.*]] = llvm.mlir.constant([[MXMM_FUNCT]] : i32) : i32
+// CHECK-DAG: %[[Q:.*]] = llvm.mlir.constant([[QUANTIZE_FUNCT]] : i32) : i32
 // CHECK: llvm.call_intrinsic "llvm.riscv.buckyball.custom"(%[[ZERO]], %[[ZERO]], %[[CLEAR]])
 // CHECK-NEXT: llvm.call_intrinsic "llvm.riscv.buckyball.custom"(%[[LOAD_RS1]], %[[LOAD_RS2]], %[[LOAD]])
 // CHECK-NEXT: llvm.call_intrinsic "llvm.riscv.buckyball.custom"(%[[MXMM_RS1]], %[[MXMM_RS2]], %[[MXMM]])

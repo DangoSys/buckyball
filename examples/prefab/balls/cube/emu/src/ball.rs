@@ -15,15 +15,12 @@ fn execute(class: &str, funct: u32, xs1: u64, xs2: u64, ctx: &mut ExecContext) -
     }
 }
 
-fn cycles(class: &str, funct: u32, _: u64, _: u64, _: &ExecContext) -> Option<u64> {
+fn cycles(class: &str, funct: u32, xs1: u64, rs2: u64, _: &ExecContext) -> Option<u64> {
     if class != CLASS {
         return None;
     }
-    match bebop_bemu::ball::blink::mnemonic_for_funct(funct).as_deref() {
-        // Functional completion uses one scheduler tick per command.
-        Some("CLEAR_PE" | "LOAD_PE" | "MXMM" | "QUANTIZE") => Some(1),
-        _ => None,
-    }
+    let mnemonic = bebop_bemu::ball::blink::mnemonic_for_funct(funct)?;
+    super::latency::cycles(&mnemonic, bebop_bemu::ball::blink::rs1_iter(xs1), rs2)
 }
 
 #[bebop_bemu::ball::linkme::distributed_slice(bebop_bemu::BALLS)]

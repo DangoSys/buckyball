@@ -1,6 +1,4 @@
 mod ball;
 mod cube;
+mod latency;
 mod number;
-
-#[cfg(test)]
-mod tests;

@@ -7,6 +7,7 @@ package cube_pkg;
   typedef virtual bb_blink_if #(`BB_IN_BW, `BB_OUT_BW) cube_vif;
 
   import "DPI-C" function int unsigned cube_ref_count();
+  import "DPI-C" function longint unsigned cube_ref_cycles(int unsigned idx);
   import "DPI-C" function longint unsigned cube_ref_command(
     int unsigned idx,
     int unsigned field
@@ -73,6 +74,11 @@ package cube_pkg;
       end
       repeat (4) @(negedge vif.clock);
       vif.reset = 0;
+      run_cases();
+      phase.drop_objection(this);
+    endtask
+
+    virtual task run_cases();
       for (idx = 0; idx < cube_ref_count(); idx++) run_command();
       repeat (2) begin
         @(posedge vif.clock);
@@ -91,8 +97,19 @@ package cube_pkg;
           $sformatf(
               "%0d commands checked, %0d delayed writes, %0d skewed read cycles, %0d stalled completions",
               idx, delayed_writes, skewed_reads, response_stall_cycles), UVM_LOW)
-      phase.drop_objection(this);
     endtask
+
+    function void report_performance();
+      string instruction;
+      case (op)
+        CLEAR: instruction = "CLEAR_PE";
+        LOAD: instruction = "LOAD_PE";
+        MXMM: instruction = rs2[24] ? "MXMM.MXFP4" : "MXMM.MXINT8";
+        QUANTIZE: instruction = rs2[48] ? "QUANTIZE.MXFP4" : "QUANTIZE.MXINT8";
+      endcase
+      `uvm_info("BBPERF", $sformatf(
+                "BBPERF %s %0d %0d", instruction, vif.cmd_req_bits_iter, cycle - accepted), UVM_LOW)
+    endfunction
 
     task run_command();
       bit seen_response;
@@ -141,6 +158,17 @@ package cube_pkg;
           `uvm_fatal("CUBE", "Completion valid dropped under backpressure")
         if (vif.cmd_resp_valid) begin
           check_completion();
+          if (!stall && 64'(cycle - accepted) != cube_ref_cycles(idx))
+            `uvm_fatal("CUBE", $sformatf(
+                       "Command %0d %s iter %0d took %0d cycles, BEMU expects %0d",
+                       idx,
+                       op.name(),
+                       vif.cmd_req_bits_iter,
+                       cycle - accepted,
+                       cube_ref_cycles(
+                           idx
+                       )
+                       ))
           seen_response = 1;
           if (vif.cmd_resp_ready) begin
             operations[int'(op)] = 1;
@@ -191,7 +219,7 @@ package cube_pkg;
             vif.bank_read_rob_id[p] !== `BB_ROB_ID_W'(idx))
           `uvm_fatal("CUBE", $sformatf("Command %0d unexpected read p%0d row %0d", idx, p, issued[p]
                      ))
-        if (!stall && p < 16 && issued[p] != 0 && cycle != last_read[p] + 1)
+        if (!stall && op == MXMM && p < 16 && issued[p] != 0 && cycle != last_read[p] + 1)
           `uvm_fatal("CUBE", $sformatf("Command %0d read bubble on port %0d", idx, p))
         last_read[p] = cycle;
         issued[p]++;
@@ -243,5 +271,43 @@ package cube_pkg;
         `uvm_fatal("CUBE", $sformatf(
                    "Command %0d completed with unfinished reads on port %0d", idx, p))
     endfunction
+  endclass
+
+  class cube_latency_test extends cube_ball_test;
+    `uvm_component_utils(cube_latency_test)
+
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+    endfunction
+
+    virtual task run_cases();
+      bit measured_load;
+      for (idx = 0; idx < cube_ref_count(); idx++) begin
+        if (cube_ref_command(idx, 3) != 0) continue;
+        run_command();
+        if (op == MXMM && (rs2[25] || vif.cmd_req_bits_iter != (rs2[24] ? 2 : 1))) continue;
+        if (op == LOAD && measured_load) continue;
+        if (op == LOAD) measured_load = 1;
+        report_performance();
+      end
+    endtask
+  endclass
+
+  class cube_throughput_test extends cube_ball_test;
+    `uvm_component_utils(cube_throughput_test)
+
+    function new(string name, uvm_component parent);
+      super.new(name, parent);
+    endfunction
+
+    virtual task run_cases();
+      for (idx = 0; idx < cube_ref_count(); idx++) begin
+        if (cube_ref_command(idx, 3) != 0) continue;
+        if (!(cube_ref_command(idx, 0) inside {CLEAR, MXMM})) continue;
+        if ((cube_ref_command(idx, 2) & 64'h2000000) != 0) continue;
+        run_command();
+        if (op == MXMM && read_total[0] == 16) report_performance();
+      end
+    endtask
   endclass
 endpackage

@@ -51,14 +51,6 @@ void emitCube(OpBuilder &builder, Location loc, StringRef mnemonic,
 }
 } // namespace
 
-SmallVector<Value, 2> BankClearPEOp::getSourceBanks() { return {}; }
-Value BankClearPEOp::getDestinationBank() { return {}; }
-bool BankClearPEOp::readsDestination() { return false; }
-Operation *BankClearPEOp::buildPhysical(OpBuilder &builder, ArrayRef<int64_t>,
-                                        int64_t) {
-  return ClearPEOp::create(builder, getLoc());
-}
-
 SmallVector<Value, 2> BankLoadPEOp::getSourceBanks() { return {getInput()}; }
 Value BankLoadPEOp::getDestinationBank() { return {}; }
 bool BankLoadPEOp::readsDestination() { return false; }

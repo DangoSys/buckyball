@@ -34,7 +34,7 @@ func.func @cube_int8_scale_rows(
   %b7 = bbacc.bank_mvin_group %elements, %b6 <{depth = @BANK_LINES@ : i64, group = 7 : i64, stride = 1 : i64}> : memref<@BANK_LINES@x16xi8>
   %b8 = bbacc.bank_mvin_group %scales, %b7 <{depth = @CUBE_SCALE_ROWS@ : i64, group = 8 : i64, stride = 1 : i64}> : memref<@CUBE_SCALE_ROWS@x16xi8>
   %c = bbacc.bank_mvin %initial, %d <{depth = 4 : i64, stride = 1 : i64}> : memref<4x8xi16>
-  cube_ball.bank_clear_pe
+  cube_ball.clear_pe
   cube_ball.bank_load_pe %c <{group = 0 : i64, row = 1 : i64}>
   %computed = cube_ball.bank_mxmm %a8, %b8 -> %c <{blocks = @BANK_LINES@ : i64, group = 0 : i64, row = 1 : i64, fp4 = false, append_q = false}>
   %stored = bbacc.bank_mvout %result, %computed <{depth = 4 : i64, stride = 1 : i64}> : memref<4x8xi16>

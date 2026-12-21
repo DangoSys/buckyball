@@ -5,11 +5,11 @@ addrLen = 39
 
 [bank]
 layoutEnable = true
-num = 16
+num = 32
 width = 128
 entries = 1024
 maskLen = 16
-requestPorts = 7
+requestPorts = 26
 
 [dma]
 busWidth = 128

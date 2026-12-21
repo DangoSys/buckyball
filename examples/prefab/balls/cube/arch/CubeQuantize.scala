@@ -1,11 +1,13 @@
 package examples.balls.cube
 
 import chisel3._
+import chisel3.experimental.hierarchy.{instantiable, public}
 import chisel3.util._
 
+@instantiable
 private[cube] class CubeQuantize extends Module {
 
-  val io = IO(new Bundle {
+  @public val io = IO(new Bundle {
     val row      = Input(Vec(32, UInt(16.W)))
     val emax     = Input(UInt(5.W))
     val fp4      = Input(Bool())

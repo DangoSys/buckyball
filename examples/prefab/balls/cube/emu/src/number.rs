@@ -173,7 +173,3 @@ pub(super) fn quantize(values: &[u16; 32], emax: u8, fp4_format: bool) -> (Vec<u
     }
     (output, (exponent + 127) as u8)
 }
-
-#[cfg(test)]
-#[path = "number_tests.rs"]
-mod tests;

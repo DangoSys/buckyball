@@ -13,8 +13,6 @@ file(
 )
 add_ctest(${RVV_OPERATOR_SOURCE})
 
-if("relu" IN_LIST DESIGN_PROFILES_toy_THREAD_BALLDOMAIN_BALLS)
-  add_ctest(rvv_ball.c)
-endif()
+add_ctest(rvv_ball.c)
 
 add_ctest(mmio_minimal_test.c)

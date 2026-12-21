@@ -19,11 +19,6 @@ class CubeOp<string mnemonic, Trait bankInterface, list<MemoryEffect> bankEffect
            [MemRead<CubeStateResource>, MemWrite<CubeStateResource>],
            bankEffects)>]>;
 
-def BankClearPEOp : CubeOp<"bank_clear_pe",
-    DeclareOpInterfaceMethods<BankSSALowering>, []> {
-  let assemblyFormat = "attr-dict";
-}
-
 def ClearPEOp : CubeOp<"clear_pe",
     DeclareOpInterfaceMethods<PhysicalBankAssignment>, []> {
   let assemblyFormat = "attr-dict";

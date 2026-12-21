@@ -95,3 +95,16 @@ component = "lut"
 param = "../../../../../../../prefab/balls/lut/configs/default.toml"
 port = { inBW = 2, outBW = 1, mmioReadBW = 0, mmioWriteBW = 0 }
 instructions = [{ mnemonic = "LUT", funct7 = 78 }]
+
+[[balls]]
+id = 8
+name = "CubeBall"
+component = "cube"
+param = "../../../../../../../prefab/balls/cube/configs/default.toml"
+port = { inBW = 18, outBW = 1, mmioReadBW = 0, mmioWriteBW = 0 }
+instructions = [
+  { mnemonic = "CLEAR_PE", funct7 = 6 },
+  { mnemonic = "LOAD_PE", funct7 = 22 },
+  { mnemonic = "MXMM", funct7 = 70 },
+  { mnemonic = "QUANTIZE", funct7 = 38 },
+]

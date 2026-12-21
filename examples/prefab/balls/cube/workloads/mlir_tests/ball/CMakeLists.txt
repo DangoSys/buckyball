@@ -1,3 +1,12 @@
-add_cube_lowering_check(ball
-  "${CMAKE_CURRENT_SOURCE_DIR}/cube_instruction_fields.mlir"
-  CHECK "builtin.module(canonicalize,lower-acc)")
+add_custom_target(${DESIGN_NAME}-${MLIR_TEST_TARGET}-cube-ball-filecheck
+  COMMAND ${DESIGN_TARGET_OPT_${MLIR_TEST_TARGET}} ${CMAKE_CURRENT_SOURCE_DIR}/cube_instruction_fields.mlir
+    -canonicalize -lower-acc -o ${CMAKE_CURRENT_BINARY_DIR}/instructions.mlir
+  COMMAND ${DESIGN_MLIR}/../../../bin/FileCheck ${CMAKE_CURRENT_SOURCE_DIR}/cube_instruction_fields.mlir
+    -DCLEAR_FUNCT=${DESIGN_PROFILES_${MLIR_TEST_TARGET}_THREAD_BALLDOMAIN_BALLS_cube_INSTRUCTIONS_CLEAR_PE_FUNCT7}
+    -DLOAD_FUNCT=${DESIGN_PROFILES_${MLIR_TEST_TARGET}_THREAD_BALLDOMAIN_BALLS_cube_INSTRUCTIONS_LOAD_PE_FUNCT7}
+    -DMXMM_FUNCT=${DESIGN_PROFILES_${MLIR_TEST_TARGET}_THREAD_BALLDOMAIN_BALLS_cube_INSTRUCTIONS_MXMM_FUNCT7}
+    -DQUANTIZE_FUNCT=${DESIGN_PROFILES_${MLIR_TEST_TARGET}_THREAD_BALLDOMAIN_BALLS_cube_INSTRUCTIONS_QUANTIZE_FUNCT7}
+    --input-file=${CMAKE_CURRENT_BINARY_DIR}/instructions.mlir
+  DEPENDS cube_instruction_fields.mlir ${DESIGN_TARGET_PLUGIN_${MLIR_TEST_TARGET}} ${DESIGN_PB}
+  VERBATIM)
+add_dependencies(${MLIR_TEST_GROUP} ${DESIGN_NAME}-${MLIR_TEST_TARGET}-cube-ball-filecheck)

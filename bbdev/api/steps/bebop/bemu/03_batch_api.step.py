@@ -46,11 +46,6 @@ async def handler(request: ApiRequest, ctx: FlowContext) -> ApiResponse:
                 "error": f"Invalid test type: {test_type}. Must be 'bare-tests' or 'linux-tests'"
             },
         )
-    manifest = body.get("workload-toml")
-    if manifest is not None and (not isinstance(manifest, str) or not manifest.strip()):
-        return ApiResponse(
-            status=400, body={"error": "workload-toml must be a nonempty path"}
-        )
     await ctx.enqueue(
         {
             "topic": "bebop.bemu.batch",
@@ -59,7 +54,6 @@ async def handler(request: ApiRequest, ctx: FlowContext) -> ApiResponse:
                 "test": test_type,
                 "jobs": body.get("jobs", 1),
                 "all-trace": bool(body.get("all-trace", False)),
-                "workload-toml": manifest,
                 "_trace_id": ctx.trace_id,
                 "target": selection,
             },

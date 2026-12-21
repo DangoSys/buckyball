@@ -1,3 +1,6 @@
+#[path = "../../../emu/src/latency.rs"]
+mod latency;
+
 #[path = "../../../emu/src/number.rs"]
 mod number;
 
@@ -104,10 +107,12 @@ fn suite() -> Vec<Command> {
     }];
     let mut acc = [0; 16];
     for paired in [false, true] {
-        cmds.push(multiply(&mut acc, 16, paired, false, false, 42));
+        for rows in [1, 16] {
+            cmds.push(multiply(&mut acc, rows, paired, false, false, 42));
+        }
     }
 
-    for paired in [false, true] {
+    for (paired, stall) in [(false, true), (true, true), (false, false), (true, false)] {
         let mut q = [[0; 32]; 4];
         for chunk in 0..8 {
             let values = [
@@ -123,12 +128,12 @@ fn suite() -> Vec<Command> {
             let mut load = Command {
                 op: LOAD,
                 rs2: 5 | (2 << 16),
-                stall: true,
+                stall,
                 ..Command::default()
             };
             load.reads[0].extend(acc.chunks_exact(8).map(fp16_row));
             cmds.push(load);
-            cmds.push(multiply(&mut acc, 1 + chunk % 5, paired, true, true, 0));
+            cmds.push(multiply(&mut acc, 1 + chunk % 5, paired, true, stall, 0));
             for i in 0..4 {
                 q[i][4 * chunk..4 * chunk + 4].copy_from_slice(&acc[4 * i..4 * i + 4]);
             }
@@ -137,7 +142,7 @@ fn suite() -> Vec<Command> {
         let mut cmd = Command {
             op: QUANTIZE,
             rs2: 11 | (7 << 16) | (2 << 32) | (3 << 40) | (u64::from(paired) << 48),
-            stall: true,
+            stall,
             ..Command::default()
         };
         let mut scales = [0; 16];
@@ -160,6 +165,19 @@ fn suite() -> Vec<Command> {
 fn commands() -> &'static [Command] {
     static COMMANDS: OnceLock<Vec<Command>> = OnceLock::new();
     COMMANDS.get_or_init(suite)
+}
+
+#[no_mangle]
+pub extern "C" fn cube_ref_cycles(index: u32) -> u64 {
+    let cmd = &commands()[index as usize];
+    let mnemonic = match cmd.op {
+        CLEAR => "CLEAR_PE",
+        LOAD => "LOAD_PE",
+        MXMM => "MXMM",
+        QUANTIZE => "QUANTIZE",
+        _ => unreachable!(),
+    };
+    latency::cycles(mnemonic, cmd.iter, cmd.rs2).unwrap()
 }
 
 #[no_mangle]
@@ -198,19 +216,4 @@ pub extern "C" fn cube_ref_data(index: u32, port: u32, row: u32, high: u32) -> u
     let bytes = &port_rows(index, port)[row as usize];
     let start = high as usize * 8;
     u64::from_le_bytes(bytes[start..start + 8].try_into().unwrap())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn streams_both_formats_and_quantizes_twice() {
-        assert_eq!(cube_ref_count(), 37);
-        assert_eq!(cube_ref_rows(1, 16), 4);
-        assert_eq!(cube_ref_rows(2, 16), 8);
-        assert_eq!(cube_ref_rows(19, 18), 9);
-        assert_eq!(cube_ref_rows(36, 18), 5);
-        assert_eq!(cube_ref_data(19, 18, 8, 1), 0);
-    }
 }

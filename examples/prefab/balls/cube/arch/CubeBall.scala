@@ -9,6 +9,7 @@ import framework.ball.blink.{BlinkIO, HasBlink}
 import framework.ball.sub_rob.ExpansionParam
 import framework.generic.contract.blink.{BallCommand, BlinkParam}
 import framework.generic.contract.configs.BallRouteParam
+import framework.generic.queue.Queue
 
 @instantiable
 class CubeBall(link: BlinkParam, route: BallRouteParam) extends Module with HasBlink {
@@ -80,7 +81,7 @@ class CubeBall(link: BlinkParam, route: BallRouteParam) extends Module with HasB
   when(blink.cmdResp.fire)(state := idle)
 
   // Bypass an empty queue so two credits cover the SRAM and router latency.
-  val readRows      = Seq.fill(18)(Module(new Queue(UInt(128.W), 2, flow = true)))
+  val readRows      = Seq.fill(18)(Instantiate(new Queue(UInt(128.W), 2, false, true)))
   val acceptRow     = state === compute && consumed < elementRows && readRows.map(_.io.deq.valid).reduce(_ && _)
   val lastRow       = consumed === elementRows - 1.U
   val scaleBoundary = Mux(fp4, consumed(0), consumed(1, 0).andR)
@@ -144,7 +145,7 @@ class CubeBall(link: BlinkParam, route: BallRouteParam) extends Module with HasB
     i <- 0 until 4
     j <- 0 until 4
   } {
-    val pe = Module(new CubePE)
+    val pe = Instantiate(new CubePE)
     for (half <- 0 until 2) {
       pe.io.a(half) := readRows(2 * i + half).io.deq.bits
       pe.io.b(half) := readRows(8 + 2 * j + half).io.deq.bits
@@ -174,7 +175,7 @@ class CubeBall(link: BlinkParam, route: BallRouteParam) extends Module with HasB
   val writingQ   = state === writeQ
   val scaleWrite = writingQ && ioRow === Mux(qFp4, 4.U, 8.U)
   val qRow       = Mux(qFp4, ioRow(1, 0), ioRow(2, 1))
-  val converter  = Module(new CubeQuantize)
+  val converter  = Instantiate(new CubeQuantize)
   converter.io.row      := q(qRow).asUInt.asTypeOf(Vec(32, UInt(16.W)))
   converter.io.emax     := emax(qRow)
   converter.io.fp4      := qFp4

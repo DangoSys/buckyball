@@ -1,13 +1,15 @@
 package examples.balls.cube
 
 import chisel3._
+import chisel3.experimental.hierarchy.{instantiable, public}
 import chisel3.util._
 import hardfloat._
 import hardfloat.consts._
 
+@instantiable
 private[cube] class CubePE extends Module {
 
-  val io = IO(new Bundle {
+  @public val io = IO(new Bundle {
     val a             = Input(Vec(2, UInt(128.W)))
     val b             = Input(Vec(2, UInt(128.W)))
     val scaleExponent = Input(Vec(2, SInt(10.W)))

@@ -1,4 +1,0 @@
-[workloads]
-tests = [
-  "toy-test-linux",
-]
