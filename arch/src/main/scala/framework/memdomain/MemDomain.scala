@@ -4,7 +4,7 @@ import chisel3._
 import chisel3.util._
 import chisel3.experimental.hierarchy.{instantiable, public, Instance, Instantiate}
 import freechips.rocketchip.tile._
-import framework.balldomain.blink.{BankRead, BankWrite}
+import framework.balldomain.blink.{BankRead, BankWrite, BlinkWidth}
 import framework.balldomain.blink.mmio.{MmioRead, MmioWrite}
 import freechips.rocketchip.tilelink.{TLBundle, TLEdgeOut}
 import framework.frontend.globalrs.{GlobalSchedComplete, GlobalSchedIssue}
@@ -58,7 +58,7 @@ class MemDomain(val b: GlobalConfig)(edge: TLEdgeOut) extends Module {
     val shared_query_group_count = Input(UInt(log2Up(b.memDomain.bankNum + 1).W))
   })
 
-  val frontend: Instance[MemFrontend] = Instantiate(new MemFrontend(b)(edge))
+  val frontend: Instance[MemFrontend] = Instantiate(new MemFrontend(BlinkWidth.clientConfig(b))(edge))
   val midend:   Instance[MemMidend]   = Instantiate(new MemMidend(b))
   val backend:  Instance[MemBackend]  = Instantiate(new MemBackend(b))
 
@@ -101,7 +101,7 @@ class MemDomain(val b: GlobalConfig)(edge: TLEdgeOut) extends Module {
     midend.io.bankWrite(i).is_shared := false.B
   }
 
-  midend.io.bankRead(totalBallRead).bankRead <> frontend.io.interdma.bankRead
+  BlinkWidth.read(frontend.io.interdma.bankRead, midend.io.bankRead(totalBallRead).bankRead)
   midend.io.bankRead(totalBallRead).is_shared := frontend.io.interdma.read_is_shared
   midend.io.hartid                            := io.hartid
 
@@ -177,7 +177,7 @@ class MemDomain(val b: GlobalConfig)(edge: TLEdgeOut) extends Module {
       mmioPool.io.ballWriteReq(i) <> io.ballDomain.mmioWrite(i).req
     }
   } else {
-    dmaBankWrite <> loaderBankWrite
+    BlinkWidth.write(loaderBankWrite, dmaBankWrite)
     assert(!frontend.io.is_mvin_mmio_active, "MemDomain MMIO is disabled, but mvin_mmio was issued")
 
     for (i <- 0 until totalMmioRead) {

@@ -41,7 +41,7 @@ class LineBufferManager(val b: GlobalConfig) extends Module {
     val startRow  = Input(UInt(8.W))
     val startCol  = Input(UInt(8.W))
     val inputBase = Input(UInt(6.W))
-    val lane      = Input(UInt(log2Ceil(lanesPerBeat).W))
+    val lane      = Input(UInt(4.W))
     val outRow    = Input(UInt(16.W))
     val outCol    = Input(UInt(16.W))
     val kRowIdx   = Input(UInt(kW.W))
@@ -71,7 +71,9 @@ class LineBufferManager(val b: GlobalConfig) extends Module {
   }
 
   io.bankRead(0).io.req.valid     := active && !pending
-  io.bankRead(0).io.req.bits.addr := (io.inputBase +& beat).asTypeOf(UInt(addrW.W))
+  // One channel is selected for the whole window. Fetch only its physical beat.
+  private val pixel = io.inputBase +& beat
+  io.bankRead(0).io.req.bits.addr := (if (bankWidth == 64) Cat(pixel, io.lane(3)) else pixel)
   io.bankRead(0).io.resp.ready    := pending
   io.loadDone                     := !active
 
@@ -106,7 +108,7 @@ class LineBufferManager(val b: GlobalConfig) extends Module {
   private val srcCol      = Mux(inBound, paddedCol - io.padding, 0.U)
   private val elemIndex   = srcRow(dimW - 1, 0) * io.inCols(dimW - 1, 0) + srcCol(dimW - 1, 0)
   private val beatIndex   = elemIndex
-  private val laneIndex   = io.lane
+  private val laneIndex   = io.lane(log2Ceil(lanesPerBeat) - 1, 0)
   private val memoryWrite = io.bankRead(0).io.resp.fire
   private val memoryRead  = !active
 

@@ -73,7 +73,7 @@ class Im2colConfigRegs(
   io.invalid := inputSize === 0.U || inputSize > maxIter.U ||
     kernel === 0.U || kernel > maxKSize.U || stride === 0.U ||
     padding > maxPadding.U || startRow > padding || startCol > padding ||
-    inputBase +& inputSize * inputSize > b.memDomain.bankEntries.U ||
+    inputBase +& inputSize * inputSize > (b.memDomain.bankEntries / (128 / b.memDomain.bankWidth)).U ||
     padded < kernel + startRow || padded < kernel + startCol ||
     windowCount === 0.U || rBank === wBank
 

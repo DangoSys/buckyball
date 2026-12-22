@@ -27,7 +27,8 @@ class Im2col(val b: GlobalConfig) extends Module {
 
   require(mapping.inBW == 1, "Im2colBall requires inBW=1")
   require(mapping.outBW == 1, "Im2colBall requires outBW=1")
-  require(b.memDomain.bankWidth == 128, "Im2colBall requires 128-bit bank rows")
+  require(Set(64, 128).contains(b.memDomain.bankWidth))
+  private val beatsPerRow = 128 / b.memDomain.bankWidth
   require(isPow2(b.memDomain.bankEntries), "Im2colBall requires power-of-two bank depth")
   require(maxIter + 2 * maxPad <= 255, "Im2colBall dimensions must fit the divider")
   require((im2colFunct >> 4) == 3, "IM2COL must encode one read and one write")
@@ -129,8 +130,8 @@ class Im2col(val b: GlobalConfig) extends Module {
     val outputRows  = mTiles * kTiles * tile.U
 
     assert(cfg.io.windowStart < windows && windowEnd <= windows, "IM2COL selected window range exceeds the output shape")
-    assert(inputRows <= b.memDomain.bankEntries.U, "IM2COL input footprint exceeds bank depth")
-    assert(outputRows <= b.memDomain.bankEntries.U, "IM2COL output footprint exceeds bank depth")
+    assert(inputRows * beatsPerRow.U <= b.memDomain.bankEntries.U, "IM2COL input footprint exceeds bank depth")
+    assert(outputRows * beatsPerRow.U <= b.memDomain.bankEntries.U, "IM2COL output footprint exceeds bank depth")
 
     div.io.start := true.B
     div.io.a     := cfg.io.windowStart

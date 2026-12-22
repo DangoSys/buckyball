@@ -28,7 +28,12 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
     .map(_.funct7)
     .getOrElse(throw new IllegalArgumentException("QUANT_I32_TO_I8 not found in ballISA"))
 
-  require(b.memDomain.bankWidth == 128, "ToInt8Ball requires 128-bit bank rows")
+  private val beatBits = b.memDomain.bankWidth
+  require(beatBits == 64 || beatBits == 128)
+  private val lanes = beatBits / 32
+  private val scaleBits = log2Ceil(16 / lanes)
+  private val beatsPerRow = 128 / beatBits // Instruction offsets count 16-byte rows.
+  private val logicalRows = b.memDomain.bankEntries / beatsPerRow
   require(b.memDomain.bankEntries >= 4, "ToInt8Ball requires at least four bank rows")
   require(mapping.inBW == 1, "ToInt8Ball requires inBW=1")
   require(mapping.outBW == 1, "ToInt8Ball requires outBW=1")
@@ -55,19 +60,19 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
   // Relative row within the command.  inputBaseReg is the absolute bank row.
   private val relativeRow  = RegInit(0.U(log2Ceil(b.memDomain.bankEntries).W))
   private val outputRow    = RegInit(0.U(log2Ceil(b.memDomain.bankEntries).W))
-  private val outputWidth  = RegInit(0.U(7.W))
-  private val outputStride = RegInit(0.U(7.W))
-  private val outputColumn = RegInit(0.U(7.W))
-  private val scaleRow     = RegInit(0.U(2.W))
+  private val outputWidth  = RegInit(0.U(8.W))
+  private val outputStride = RegInit(0.U(8.W))
+  private val outputColumn = RegInit(0.U(8.W))
+  private val scaleRow     = RegInit(0.U(scaleBits.W))
   private val i32Mode      = RegInit(false.B)
   private val reluReg      = RegInit(false.B)
   private val tensorScale  = RegInit(0.U(32.W))
   private val scales       = Reg(Vec(16, UInt(32.W)))
-  private val inputData    = Reg(UInt(128.W))
-  private val outputData   = RegInit(0.U(128.W))
-  private val writeData    = Reg(UInt(128.W))
-  private val lane         = RegInit(0.U(2.W))
-  private val outputBytes  = Reg(Vec(4, UInt(8.W)))
+  private val inputData    = Reg(UInt(beatBits.W))
+  private val outputData   = RegInit(0.U(beatBits.W))
+  private val writeData    = Reg(UInt(beatBits.W))
+  private val lane         = RegInit(0.U(log2Ceil(lanes).W))
+  private val outputBytes  = Reg(Vec(lanes, UInt(8.W)))
 
   private def positiveFinite(value: UInt): Bool =
     !value(31) && value(30, 23) =/= 255.U && value(30, 0) =/= 0.U
@@ -79,7 +84,7 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
   private val multiply   = Module(new MulAddRecFNPipe(3, 8, 24))
   private val floatToInt = Module(new RecFNToIN(8, 24, 8))
   private val input      = (inputData >> (lane << 5))(31, 0)
-  private val scale      = Mux(i32Mode, scales(Cat(relativeRow(1, 0), lane)), tensorScale)
+  private val scale      = Mux(i32Mode, scales(Cat(relativeRow(scaleBits - 1, 0), lane)), tensorScale)
   private val packIssue  = state === pack
 
   private val inputStage0  = RegEnable(input, packIssue)
@@ -166,7 +171,7 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
 
         assert(isF32 || isI32, "ToInt8Ball received an unknown funct7")
         assert(cmd.iter > 0.U && cmd.iter(1, 0) === 0.U, "ToInt8Ball iter must be a positive multiple of four")
-        assert(cmd.iter <= b.memDomain.bankEntries.U, "ToInt8Ball input exceeds bank depth")
+        assert(cmd.iter <= logicalRows.U, "ToInt8Ball input exceeds bank depth")
         assert(cmd.rs1(9, 0) < b.memDomain.virtualBankCount.U, "ToInt8Ball input bank is invalid")
         assert(cmd.rs1(29, 20) < b.memDomain.virtualBankCount.U, "ToInt8Ball output bank is invalid")
         assert(cmd.op1_col === 1.U && cmd.wr_col === 1.U, "ToInt8Ball input and output must each occupy one bank")
@@ -190,8 +195,8 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
           assert(cmd.rs2(63, 35) === 0.U, "QUANT_I32_TO_I8 reserves rs2[63:35]")
           assert(width > 0.U && height > 0.U && stride >= width, "QUANT_I32_TO_I8 output geometry is invalid")
           assert(width * height === outputRows, "QUANT_I32_TO_I8 iter does not match output geometry")
-          assert(outputEnd <= b.memDomain.bankEntries.U, "QUANT_I32_TO_I8 output exceeds bank depth")
-          assert(inputBase +& cmd.iter <= b.memDomain.bankEntries.U, "QUANT_I32_TO_I8 input exceeds bank depth")
+          assert(outputEnd <= logicalRows.U, "QUANT_I32_TO_I8 output exceeds bank depth")
+          assert(inputBase +& cmd.iter <= logicalRows.U, "QUANT_I32_TO_I8 input exceeds bank depth")
         }
 
         robIdReg     := io.cmdReq.bits.rob_id
@@ -200,12 +205,12 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
         inputBank    := cmd.op1_bank
         scaleBank    := cmd.op2_bank
         outputBank   := cmd.wr_bank
-        iterReg      := cmd.iter
-        inputBaseReg := Mux(isI32, cmd.rs2(34, 29), 0.U)
+        iterReg      := cmd.iter * beatsPerRow.U
+        inputBaseReg := Mux(isI32, cmd.rs2(34, 29), 0.U) * beatsPerRow.U
         relativeRow  := 0.U
-        outputRow    := Mux(isI32, cmd.rs2(7, 1), 0.U)
-        outputWidth  := Mux(isI32, cmd.rs2(14, 8), 0.U)
-        outputStride := Mux(isI32, cmd.rs2(28, 22), 0.U)
+        outputRow    := Mux(isI32, cmd.rs2(7, 1), 0.U) * beatsPerRow.U
+        outputWidth  := Mux(isI32, cmd.rs2(14, 8), 0.U) * beatsPerRow.U
+        outputStride := Mux(isI32, cmd.rs2(28, 22), 0.U) * beatsPerRow.U
         outputColumn := 0.U
         scaleRow     := 0.U
         i32Mode      := isI32
@@ -228,12 +233,12 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
     is(scaleResp) {
       io.bankRead(0).io.resp.ready := true.B
       when(io.bankRead(0).io.resp.fire) {
-        for (lane <- 0 until 4) {
+        for (lane <- 0 until lanes) {
           val value = io.bankRead(0).io.resp.bits.data(32 * lane + 31, 32 * lane)
           assert(positiveFinite(value), "QUANT_I32_TO_I8 scales must be finite and positive")
-          scales(Cat(scaleRow, lane.U(2.W))) := value
+          scales(Cat(scaleRow, lane.U(log2Ceil(lanes).W))) := value
         }
-        when(scaleRow === 3.U) {
+        when(scaleRow === (16 / lanes - 1).U) {
           state := inputReq
         }.otherwise {
           scaleRow := scaleRow + 1.U
@@ -263,7 +268,7 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
       when(!i32Mode) {
         assert(input(30, 23) =/= 255.U, "QUANT_F32_TO_I8 input must be finite")
       }
-      when(lane === 3.U) {
+      when(lane === (lanes - 1).U) {
         state := packDrain
       }.otherwise {
         lane := lane + 1.U
@@ -307,9 +312,9 @@ class ToInt8Ball(val b: GlobalConfig) extends Module with HasBlink with HasBallS
 
   when((state === pack || state === packDrain) && quantizedValid) {
     outputBytes(quantizedLane) := quantizedResult
-    when(quantizedLane === 3.U) {
-      val bytes    = Cat(quantizedResult, outputBytes(2), outputBytes(1), outputBytes(0))
-      val nextWord = outputData | (bytes << (relativeRow(1, 0) << 5))
+    when(quantizedLane === (lanes - 1).U) {
+      val bytes    = Cat(quantizedResult +: outputBytes.take(lanes - 1).reverse)
+      val nextWord = outputData | (bytes << (relativeRow(1, 0) << log2Ceil(lanes * 8)))
       when(relativeRow(1, 0) === 3.U) {
         writeData  := nextWord
         outputData := 0.U

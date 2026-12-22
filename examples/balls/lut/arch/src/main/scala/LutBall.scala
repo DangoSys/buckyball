@@ -19,8 +19,12 @@ class LutBall(val b: GlobalConfig) extends Module with HasBlink with HasBallStat
     .map(_.funct7)
     .getOrElse(throw new IllegalArgumentException("LUT not found in ballISA"))
 
-  require(b.memDomain.bankWidth == 128, "LutBall requires 128-bit bank rows")
-  require(b.memDomain.bankEntries >= 16, "LutBall requires sixteen LUT rows")
+  private val beatBits = b.memDomain.bankWidth
+  require(beatBits == 64 || beatBits == 128)
+  private val lanes = beatBits / 8
+  private val beatsPerRow = 128 / beatBits // Instruction offsets count 16-byte rows.
+  private val logicalRows = b.memDomain.bankEntries / beatsPerRow
+  require(logicalRows >= 16, "LutBall requires sixteen LUT rows")
   require(mapping.inBW == 2, "LutBall requires inBW=2")
   require(mapping.outBW == 1, "LutBall requires outBW=1")
   require((funct >> 4) == 4, "LUT must encode two reads and one write")
@@ -41,10 +45,10 @@ class LutBall(val b: GlobalConfig) extends Module with HasBlink with HasBallStat
   private val outputBank                                                                                     = RegInit(0.U(b.memDomain.vbankIdWidth.W))
   private val iter                                                                                           = RegInit(0.U(b.frontend.iter_len.W))
   private val inputRow                                                                                       = RegInit(0.U(log2Ceil(b.memDomain.bankEntries).W))
-  private val inputData                                                                                      = Reg(UInt(128.W))
+  private val inputData                                                                                      = Reg(UInt(beatBits.W))
   private val laneTable                                                                                      = RegInit(false.B)
-  private val lookupLane                                                                                     = RegInit(0.U(4.W))
-  private val outputWord                                                                                     = Reg(Vec(16, UInt(8.W)))
+  private val lookupLane                                                                                     = RegInit(0.U(log2Ceil(lanes).W))
+  private val outputWord                                                                                     = Reg(Vec(lanes, UInt(8.W)))
 
   io.cmdReq.ready            := state === idle
   io.cmdResp.valid           := state === complete
@@ -64,7 +68,8 @@ class LutBall(val b: GlobalConfig) extends Module with HasBlink with HasBallStat
   }
   io.bankRead(0).bank_id := inputBank
   io.bankRead(1).bank_id  := lutBank
-  io.bankRead(1).group_id := Mux(laneTable, lookupLane >> 2, 0.U)
+  private val channel = if (beatsPerRow == 1) lookupLane else Cat(inputRow(0), lookupLane)
+  io.bankRead(1).group_id := Mux(laneTable, channel >> 2, 0.U)
 
   io.bankWrite(0).rob_id           := robId
   io.bankWrite(0).ball_id          := 0.U
@@ -87,7 +92,7 @@ class LutBall(val b: GlobalConfig) extends Module with HasBlink with HasBallStat
         val cmd = io.cmdReq.bits.cmd
         assert(cmd.funct7 === funct.U, "LutBall funct7 must be LUT")
         assert(cmd.rs2 === 0.U, "LutBall reserves rs2")
-        assert(cmd.iter > 0.U && cmd.iter <= b.memDomain.bankEntries.U, "LutBall iter must fit in one bank")
+        assert(cmd.iter > 0.U && cmd.iter <= logicalRows.U, "LutBall iter must fit in one bank")
         assert(cmd.op1_bank < b.memDomain.virtualBankCount.U, "LutBall input bank is invalid")
         assert(cmd.op2_bank < b.memDomain.virtualBankCount.U, "LutBall table bank is invalid")
         assert(cmd.wr_bank < b.memDomain.virtualBankCount.U, "LutBall output bank is invalid")
@@ -106,7 +111,7 @@ class LutBall(val b: GlobalConfig) extends Module with HasBlink with HasBallStat
         inputBank  := cmd.op1_bank
         lutBank    := cmd.op2_bank
         outputBank := cmd.wr_bank
-        iter       := cmd.iter
+        iter       := cmd.iter * beatsPerRow.U
         inputRow   := 0.U
         laneTable  := cmd.op2_col === 4.U
         lookupLane := 0.U
@@ -131,8 +136,8 @@ class LutBall(val b: GlobalConfig) extends Module with HasBlink with HasBallStat
       io.bankRead(1).io.req.valid            := true.B
       io.bankRead(1).io.req.bits.addr        := Mux(
         laneTable,
-        Cat(lookupLane(1, 0), inputByte(7, 4)),
-        inputByte(7, 4)
+        Cat(lookupLane(1, 0), inputByte(7, log2Ceil(lanes))),
+        inputByte(7, log2Ceil(lanes))
       )
       when(io.bankRead(1).io.req.fire)(state := lutResp)
     }
@@ -141,8 +146,8 @@ class LutBall(val b: GlobalConfig) extends Module with HasBlink with HasBallStat
       io.bankRead(1).io.resp.ready := true.B
       when(io.bankRead(1).io.resp.fire) {
         outputWord(lookupLane) :=
-          (io.bankRead(1).io.resp.bits.data >> (inputByte(3, 0) << 3))(7, 0)
-        when(lookupLane === 15.U)(state := writeReq)
+          (io.bankRead(1).io.resp.bits.data >> (inputByte(log2Ceil(lanes) - 1, 0) << 3))(7, 0)
+        when(lookupLane === (lanes - 1).U)(state := writeReq)
           .otherwise { lookupLane := lookupLane + 1.U; state := lutReq }
       }
     }
