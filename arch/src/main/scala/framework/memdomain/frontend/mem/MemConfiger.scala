@@ -78,6 +78,7 @@ class MemConfiger(val b: GlobalConfig) extends Module {
       when(io.cmdReq.fire) {
         val rawCol  = io.cmdReq.bits.cmd.special(9, 5)
         val alloc   = io.cmdReq.bits.cmd.special(10)
+        assert(!alloc || io.cmdReq.bits.cmd.is_shared || rawCol <= b.memDomain.bankNum.U, "MSET group count exceeds physical banks")
         val fullCol = b.memDomain.bankNum.U(col_reg.getWidth.W)
 
         state          := config

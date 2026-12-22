@@ -302,7 +302,7 @@ class PrivateMemBackend(val b: GlobalConfig) extends Module {
         accPipes(i).io.sramWrite.req.bits.addr,
         accPipes(i).io.sramWrite.req.bits.mask.asUInt,
         accPipes(i).io.sramWrite.req.bits.data(63, 0),
-        accPipes(i).io.sramWrite.req.bits.data(127, 64),
+        accPipes(i).io.sramWrite.req.bits.data.pad(128)(127, 64),
         true.B
       )
     }
