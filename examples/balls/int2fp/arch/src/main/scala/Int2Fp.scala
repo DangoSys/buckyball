@@ -20,7 +20,11 @@ class Int2Fp(val b: GlobalConfig) extends Module {
     .map(_.funct7)
     .getOrElse(throw new IllegalArgumentException("INT32_TO_FP32 not found in ballISA"))
 
-  require(b.memDomain.bankWidth == 128, "Int2FpBall requires 128-bit bank rows")
+  private val beatBits = b.memDomain.bankWidth
+  require(beatBits == 64 || beatBits == 128)
+  private val lanes = beatBits / 32
+  private val beatsPerRow = 128 / beatBits // Instruction offsets count 16-byte rows.
+  private val logicalRows = b.memDomain.bankEntries / beatsPerRow
   require(mapping.inBW == 2, "Int2FpBall requires inBW=2")
   require(mapping.outBW == 1, "Int2FpBall requires outBW=1")
   require((funct >> 4) == 4, "INT32_TO_FP32 must encode two reads and one write")
@@ -46,12 +50,12 @@ class Int2Fp(val b: GlobalConfig) extends Module {
   private val iterReg     = RegInit(0.U(b.frontend.iter_len.W))
   private val rowReg      = RegInit(0.U(log2Ceil(b.memDomain.bankEntries).W))
   private val reluReg     = RegInit(false.B)
-  private val inputData   = Reg(UInt(128.W))
-  private val scaleData   = Reg(UInt(128.W))
-  private val fpOutputs   = Reg(Vec(4, UInt(32.W)))
+  private val inputData   = Reg(UInt(beatBits.W))
+  private val scaleData   = Reg(UInt(beatBits.W))
+  private val fpOutputs   = Reg(Vec(lanes, UInt(32.W)))
   private val mulStarted  = RegInit(false.B)
-  private val laneReg     = RegInit(0.U(2.W))
-  private val writeData   = Reg(UInt(128.W))
+  private val laneReg     = RegInit(0.U(log2Ceil(lanes).W))
+  private val writeData   = Reg(UInt(beatBits.W))
   private val multiplier  = Module(new Fp32Mul)
 
   private def int32ToFp32(value: UInt): UInt = {
@@ -80,7 +84,7 @@ class Int2Fp(val b: GlobalConfig) extends Module {
     io.bankRead(i).bank_id          := Mux(i.U === 0.U, inputBank, scaleBank)
     io.bankRead(i).group_id         := 0.U
     io.bankRead(i).io.req.valid     := false.B
-    io.bankRead(i).io.req.bits.addr := Mux(i.U === 0.U, rowReg, rowReg(1, 0))
+    io.bankRead(i).io.req.bits.addr := Mux(i.U === 0.U, rowReg, rowReg(log2Ceil(4 * beatsPerRow) - 1, 0))
     io.bankRead(i).io.resp.ready    := false.B
   }
   io.bankWrite(0).rob_id := robIdReg
@@ -113,7 +117,7 @@ class Int2Fp(val b: GlobalConfig) extends Module {
         val cmd = io.cmdReq.bits.cmd
         assert(cmd.funct7 === funct.U, "Int2FpBall received an unknown funct7")
         assert(cmd.iter > 0.U && cmd.iter(1, 0) === 0.U, "INT32_TO_FP32 iter must be a positive multiple of four")
-        assert(cmd.iter <= b.memDomain.bankEntries.U, "INT32_TO_FP32 input exceeds bank depth")
+        assert(cmd.iter <= logicalRows.U, "INT32_TO_FP32 input exceeds bank depth")
         assert(cmd.op1_bank < b.memDomain.virtualBankCount.U, "INT32_TO_FP32 input bank is invalid")
         assert(cmd.op2_bank < b.memDomain.virtualBankCount.U, "INT32_TO_FP32 scale bank is invalid")
         assert(cmd.wr_bank < b.memDomain.virtualBankCount.U, "INT32_TO_FP32 output bank is invalid")
@@ -133,7 +137,7 @@ class Int2Fp(val b: GlobalConfig) extends Module {
         inputBank   := cmd.op1_bank
         scaleBank   := cmd.op2_bank
         outputBank  := cmd.wr_bank
-        iterReg     := cmd.iter
+        iterReg     := cmd.iter * beatsPerRow.U
         rowReg      := 0.U
         reluReg     := cmd.rs2(0)
         state       := readReq
@@ -154,7 +158,7 @@ class Int2Fp(val b: GlobalConfig) extends Module {
       }
     }
     is(convert) {
-      for (i <- 0 until 4) {
+      for (i <- 0 until lanes) {
         val scale = scaleData(32 * i + 31, 32 * i)
         assert(positiveFinite(scale), "INT32_TO_FP32 scales must be finite and positive")
       }
@@ -169,8 +173,8 @@ class Int2Fp(val b: GlobalConfig) extends Module {
       }
       when(multiplier.io.done) {
         fpOutputs(laneReg) := multiplier.io.result
-        when(laneReg === 3.U) {
-          writeData := Cat(multiplier.io.result, fpOutputs(2), fpOutputs(1), fpOutputs(0))
+        when(laneReg === (lanes - 1).U) {
+          writeData := Cat(multiplier.io.result +: fpOutputs.take(lanes - 1).reverse)
           state     := writeReq
         }.otherwise {
           laneReg    := laneReg + 1.U

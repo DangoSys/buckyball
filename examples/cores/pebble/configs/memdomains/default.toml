@@ -1,10 +1,10 @@
 # Pebble core memory domain configuration
 
 [bank]
-num = 24
-width = 128
-entries = 64
-maskLen = 16
+num = 8
+width = 64
+entries = 256
+maskLen = 8
 channel = 13
 
 [dma]

@@ -22,6 +22,7 @@ tests = [
   "pebble-pebble-mlirtest-ball_transpose_16x16_i8-baremetal",
   "pebble-pebble-ctest-smatmul_bias_accumulate_test-baremetal",
   "pebble-pebble-ctest-smatmul_1x16x64_test-baremetal",
+  "pebble-pebble-ctest-smatmul_8x8_test-baremetal",
   "pebble-pebble-ctest-smatmul_16x16_test-baremetal",
   "pebble-pebble-ctest-smatmul_16x16x32_test-baremetal",
   "pebble-pebble-ctest-smatmul_nondefault_banks_test-baremetal",

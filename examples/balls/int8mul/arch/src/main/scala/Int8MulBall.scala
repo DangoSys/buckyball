@@ -25,8 +25,12 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
 
   require(mapping.inBW == 2, "Int8MulBall requires inBW=2")
   require(mapping.outBW == 1, "Int8MulBall requires outBW=1")
-  require(b.memDomain.bankWidth == 128, "Int8MulBall requires 128-bit bank rows")
-  private val bankRowBits = log2Ceil(b.memDomain.bankEntries)
+  private val beatBits = b.memDomain.bankWidth
+  require(beatBits == 64 || beatBits == 128)
+  private val lanes = beatBits / 8
+  private val beatsPerRow = 128 / beatBits // Instruction offsets count 16-byte rows.
+  private val logicalRows = b.memDomain.bankEntries / beatsPerRow
+  private val bankRowBits = log2Ceil(logicalRows)
   require(bankRowBits <= 32, "Int8MulBall gate_row must fit rs2[63:32]")
   require((funct >> 4) == 4, "INT8MUL must encode two reads and one write")
 
@@ -50,19 +54,19 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
   private val gateRow                                                                                                                                                                    = RegInit(0.U(bankRowBits.W))
   private val inputRow                                                                                                                                                                   = RegInit(0.U(log2Ceil(b.memDomain.bankEntries).W))
   private val ratio                                                                                                                                                                      = Reg(UInt(32.W))
-  private val gateWord                                                                                                                                                                   = Reg(UInt(128.W))
-  private val inputWord                                                                                                                                                                  = Reg(UInt(128.W))
-  private val lane                                                                                                                                                                       = RegInit(0.U(4.W))
-  private val outputWord                                                                                                                                                                 = Reg(Vec(16, UInt(8.W)))
+  private val gateWord                                                                                                                                                                   = Reg(UInt(beatBits.W))
+  private val inputWord                                                                                                                                                                  = Reg(UInt(beatBits.W))
+  private val lane                                                                                                                                                                       = RegInit(0.U(log2Ceil(lanes).W))
+  private val outputWord                                                                                                                                                                 = Reg(Vec(lanes, UInt(8.W)))
 
   private val productReg      = Reg(UInt(16.W))
-  private val productLaneReg  = Reg(UInt(4.W))
+  private val productLaneReg  = Reg(UInt(log2Ceil(lanes).W))
   private val productValid    = RegInit(false.B)
   private val productFloatReg = Reg(UInt(33.W))
-  private val floatLaneReg    = Reg(UInt(4.W))
+  private val floatLaneReg    = Reg(UInt(log2Ceil(lanes).W))
   private val floatValid      = RegInit(false.B)
   private val scaledReg       = Reg(UInt(33.W))
-  private val scaledLaneReg   = Reg(UInt(4.W))
+  private val scaledLaneReg   = Reg(UInt(log2Ceil(lanes).W))
   private val scaledValid     = RegInit(false.B)
 
   private def positiveFinite(value: UInt): Bool =
@@ -98,13 +102,15 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
   io.status.idle             := state === idle
   io.status.running          := state =/= idle && state =/= complete
 
+  // Reuse the corresponding gate slice for each input vector.
+  private val gateAddress = if (beatsPerRow == 1) gateRow else Cat(gateRow, inputRow(0))
   for (port <- 0 until 2) {
     io.bankRead(port).rob_id           := robId
     io.bankRead(port).ball_id          := 0.U
     io.bankRead(port).bank_id          := Mux(port.U === 0.U, gateBank, inputBank)
     io.bankRead(port).group_id         := group
     io.bankRead(port).io.req.valid     := false.B
-    io.bankRead(port).io.req.bits.addr := Mux(port.U === 0.U, gateRow, inputRow)
+    io.bankRead(port).io.req.bits.addr := Mux(port.U === 0.U, gateAddress, inputRow)
     io.bankRead(port).io.resp.ready    := false.B
   }
 
@@ -115,7 +121,7 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
   io.bankWrite(0).io.req.valid     := false.B
   io.bankWrite(0).io.req.bits.addr := inputRow
   io.bankWrite(0).io.req.bits.data := Cat(outputWord.reverse)
-  io.bankWrite(0).io.req.bits.mask := VecInit(Seq.fill(16)(true.B))
+  io.bankWrite(0).io.req.bits.mask := VecInit(Seq.fill(b.memDomain.bankMaskLen)(true.B))
   io.bankWrite(0).io.resp.ready    := false.B
 
   io.subRobReq.valid := false.B
@@ -135,7 +141,7 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
           )
         assert(positiveFinite(cmd.rs2(31, 0)), "Int8MulBall ratio must be finite and positive")
         assert(
-          cmd.rs2(31 + bankRowBits, 32) < b.memDomain.bankEntries.U,
+          cmd.rs2(31 + bankRowBits, 32) < logicalRows.U,
           "Int8MulBall gate_row must fit one physical bank"
         )
         assert(
@@ -147,7 +153,7 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
           cmd.op1_bank =/= cmd.op2_bank && cmd.op1_bank =/= cmd.wr_bank && cmd.op2_bank =/= cmd.wr_bank,
           "Int8MulBall banks must be distinct"
         )
-        assert(cmd.iter =/= 0.U && cmd.iter <= b.memDomain.bankEntries.U, "Int8MulBall iter must fit one physical bank")
+        assert(cmd.iter =/= 0.U && cmd.iter <= logicalRows.U, "Int8MulBall iter must fit one physical bank")
         robId      := io.cmdReq.bits.rob_id
         isSub      := io.cmdReq.bits.is_sub
         subRobId   := io.cmdReq.bits.sub_rob_id
@@ -156,7 +162,7 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
         outputBank := cmd.wr_bank
         groups     := cmd.op1_col
         group      := 0.U
-        iter       := cmd.iter
+        iter       := cmd.iter * beatsPerRow.U
         gateRow    := cmd.rs2(31 + bankRowBits, 32)
         inputRow   := 0.U
         ratio      := cmd.rs2(31, 0)
@@ -194,11 +200,11 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
       productReg        := integerProduct
       productLaneReg    := lane
       productValid      := true.B
-      when(lane === 15.U)(state := calculateDrain)
+      when(lane === (lanes - 1).U)(state := calculateDrain)
         .otherwise(lane := lane + 1.U)
     }
     is(calculateDrain) {
-      when(scaledValid && scaledLaneReg === 15.U)(state := writeRequest)
+      when(scaledValid && scaledLaneReg === (lanes - 1).U)(state := writeRequest)
     }
     is(writeRequest) {
       io.bankWrite(0).io.req.valid            := true.B
@@ -211,7 +217,7 @@ class Int8MulBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
           inputRow := 0.U
           when(group +& 1.U === groups)(state := complete)
             .otherwise { group := group + 1.U; state := gateRequest }
-        }.otherwise { inputRow := inputRow + 1.U; state := inputRequest }
+        }.otherwise { inputRow := inputRow + 1.U; state := (if (beatsPerRow == 1) inputRequest else gateRequest) }
       }
     }
     is(complete) {

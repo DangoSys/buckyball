@@ -22,12 +22,13 @@ class StreamWriter(val b: GlobalConfig) extends Module {
   private val elemWidth    = ballCfg.inputWidth
   private val bankWidth    = b.memDomain.bankWidth
   private val bankEntries  = b.memDomain.bankEntries
-  private val lanesPerBeat = bankWidth / elemWidth
-  private val laneIdxWidth = log2Ceil(lanesPerBeat)
+  private val tileLanes    = 128 / elemWidth
+  private val beatsPerRow  = 128 / bankWidth
+  private val laneIdxWidth = log2Ceil(tileLanes)
   private val kW           = log2Ceil(maxKSize + 1)
   private val bankAddrW    = log2Ceil(bankEntries)
   private val maxKTiles    =
-    (maxKSize * maxKSize + lanesPerBeat - 1) / lanesPerBeat
+    (maxKSize * maxKSize + tileLanes - 1) / tileLanes
   private val kTilesW      = log2Ceil(maxKTiles + 1)
   require(
     isPow2(bankEntries),
@@ -44,7 +45,7 @@ class StreamWriter(val b: GlobalConfig) extends Module {
 
   require(outBW == 1, "StreamWriter requires outBW=1")
   require(bankWidth % elemWidth == 0)
-  require(lanesPerBeat == 16, "Im2col SMatMulBall layout requires 16 int8 lanes")
+  require(tileLanes == 16, "Im2col SMatMulBall layout requires 16 int8 lanes")
 
   @public val io = IO(new Bundle {
     val bankWrite = Vec(outBW, Flipped(new BankWrite(b)))
@@ -64,12 +65,12 @@ class StreamWriter(val b: GlobalConfig) extends Module {
     val opComplete     = Output(Bool())
   })
 
-  private val zeros = VecInit(Seq.fill(lanesPerBeat)(0.U(elemWidth.W)))
+  private val zeros = VecInit(Seq.fill(tileLanes)(0.U(elemWidth.W)))
 
-  private val packCntReg = RegInit(0.U(log2Ceil(lanesPerBeat + 1).W))
+  private val packCntReg = RegInit(0.U(log2Ceil(tileLanes + 1).W))
 
   private val packReg = RegInit(
-    VecInit(Seq.fill(lanesPerBeat)(0.U(elemWidth.W)))
+    VecInit(Seq.fill(tileLanes)(0.U(elemWidth.W)))
   )
 
   private val chunkIdxReg  = RegInit(0.U(kTilesW.W))
@@ -107,16 +108,19 @@ class StreamWriter(val b: GlobalConfig) extends Module {
   private val padAddr    =
     ((tileOff(padMTile, padKTiles) + padK) << laneIdxWidth) + padRow
   private val writeFire  = io.bankWrite(0).io.req.fire
-  private val writeResp  = io.bankWrite(0).io.resp.fire
+  // A tile row is complete only when the last beat has been acknowledged.
+  private val high = RegInit(false.B)
+  private val beatAck = io.bankWrite(0).io.resp.fire
+  private val writeResp = if (beatsPerRow == 1) beatAck else beatAck && high
 
   io.busy           := wrPendingReg || padActive
   io.windowComplete := wrPendingReg && endWindowReg && writeResp && !finalWinReg
   io.opComplete     := Mux(
     padActive,
     wrPendingReg && writeResp &&
-      (padK + 1.U === padKTiles) && (padRow === (lanesPerBeat - 1).U),
+      (padK + 1.U === padKTiles) && (padRow === (tileLanes - 1).U),
     wrPendingReg && endWindowReg && writeResp && finalWinReg &&
-      (mRow === (lanesPerBeat - 1).U)
+      (mRow === (tileLanes - 1).U)
   )
 
   for (i <- 0 until outBW) {
@@ -133,8 +137,9 @@ class StreamWriter(val b: GlobalConfig) extends Module {
   }
 
   io.bankWrite(0).io.req.valid     := wrPendingReg && !issued
-  io.bankWrite(0).io.req.bits.addr := wAddrReg
-  io.bankWrite(0).io.req.bits.data := Cat(packReg.reverse)
+  io.bankWrite(0).io.req.bits.addr := (if (beatsPerRow == 1) wAddrReg else Cat(wAddrReg, high))
+  io.bankWrite(0).io.req.bits.data  :=
+    (if (beatsPerRow == 1) packReg.asUInt else Mux(high, packReg.asUInt(127, 64), packReg.asUInt(63, 0)))
   io.bankWrite(0).io.req.bits.mask :=
     VecInit(Seq.fill(b.memDomain.bankMaskLen)(true.B))
   io.bankWrite(0).io.resp.ready    := true.B
@@ -145,6 +150,7 @@ class StreamWriter(val b: GlobalConfig) extends Module {
   io.elemIn.ready := !wrPendingReg && !padActive
 
   when(io.init) {
+    high := false.B
     packCntReg   := 0.U
     packReg      := zeros
     chunkIdxReg  := 0.U
@@ -159,16 +165,20 @@ class StreamWriter(val b: GlobalConfig) extends Module {
     padK         := 0.U
     padRow       := 0.U
     padRow0      := 0.U
-    kTilesReg    := ((kernelElems +& (lanesPerBeat - 1).U) >> laneIdxWidth)
+    kTilesReg    := ((kernelElems +& (tileLanes - 1).U) >> laneIdxWidth)
       .asTypeOf(UInt(kTilesW.W))
     assert(
-      ((kernelElems +& (lanesPerBeat - 1).U) >> laneIdxWidth) >= 1.U &&
-        ((kernelElems +& (lanesPerBeat - 1).U) >> laneIdxWidth) <= 4.U,
+      ((kernelElems +& (tileLanes - 1).U) >> laneIdxWidth) >= 1.U &&
+        ((kernelElems +& (tileLanes - 1).U) >> laneIdxWidth) <= 4.U,
       "StreamWriter kTiles must be 1..4"
     )
   }.otherwise {
     when(writeFire) {
       issued := true.B
+    }
+    when(beatAck) {
+      issued := false.B
+      high := !writeResp
     }
     when(writeResp) {
       packCntReg   := 0.U
@@ -177,7 +187,7 @@ class StreamWriter(val b: GlobalConfig) extends Module {
       issued       := false.B
       endWindowReg := false.B
       when(padActive) {
-        when(padRow === (lanesPerBeat - 1).U) {
+        when(padRow === (tileLanes - 1).U) {
           when(padK + 1.U === padKTiles) {
             padActive := false.B
             padK      := 0.U
@@ -191,7 +201,7 @@ class StreamWriter(val b: GlobalConfig) extends Module {
         }
       }.elsewhen(endWindowReg) {
         chunkIdxReg := 0.U
-        when(finalWinReg && (mRow =/= (lanesPerBeat - 1).U)) {
+        when(finalWinReg && (mRow =/= (tileLanes - 1).U)) {
           padActive := true.B
           padMTile  := mTile
           padKTiles := kTilesReg
@@ -217,7 +227,7 @@ class StreamWriter(val b: GlobalConfig) extends Module {
       packReg(packCntReg(laneIdxWidth - 1, 0)) := io.elemIn.bits
       val nextCnt = packCntReg + 1.U
       packCntReg := nextCnt
-      when(nextCnt === lanesPerBeat.U || io.elemLast) {
+      when(nextCnt === tileLanes.U || io.elemLast) {
         wrPendingReg := true.B
         endWindowReg := io.elemLast
         finalWinReg  := io.elemLast && io.finalWindow

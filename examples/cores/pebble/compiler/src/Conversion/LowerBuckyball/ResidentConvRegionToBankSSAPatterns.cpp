@@ -529,10 +529,11 @@ public:
         buckyball_target::getBuckyballBallParam("SMatMulBall", "tileRows");
     const int64_t smatmulCols =
         buckyball_target::getBuckyballBallParam("SMatMulBall", "tileCols");
-    if (smatmulRows <= 0 || kTile % smatmulRows != 0 || smatmulCols != kTile)
+    if (smatmulRows <= 0 || kTile % smatmulRows != 0 ||
+        (smatmulCols != kTile && smatmulCols != 8))
       return kernel.emitError(
           "resident Conv region requires SMatMul tileRows to divide 16 and "
-          "tileCols to equal 16");
+          "tileCols to equal 8 or 16");
 
     Location loc = kernel.getLoc();
     const int64_t traceRegionId =
@@ -760,10 +761,6 @@ public:
         b.setInsertionPointAfter(lutLoop);
       }
     }
-
-    // One resident zero tile is reused for all invalid-edge masking.
-    Value zeroBank = allocBank(b, loc, 1, 1);
-    zeroBank = mvinBank(b, loc, zeroPack, zeroBank, target.bankDepth);
 
     DenseSet<int64_t> materialized;
     // Debug-only stages that were materialized for a stage hash.  Downstream
@@ -1525,6 +1522,9 @@ public:
                                               b.create<arith::ConstantIndexOp>(
                                                   loc, destinationStride)),
                       localX)));
+          // Padding reads only row zero. Release it before the next stage.
+          Value zeroBank = allocBank(b, loc, 1, 1);
+          zeroBank = mvinBank(b, loc, zeroPack, zeroBank, 1);
           b.create<BankMaxPoolOp>(
               loc, xState.getType(), zeroBank, xState,
               createI64Const(b, loc, 1), b.getI64IntegerAttr(1),
@@ -1532,6 +1532,7 @@ public:
               b.getI64IntegerAttr(1), b.getI64IntegerAttr(0),
               createI64Const(b, loc, 0), outputBase, createI64Const(b, loc, 1),
               b.getI64IntegerAttr(0), b.getI64IntegerAttr(0));
+          releaseBank(b, loc, zeroBank);
           b.setInsertionPointAfter(invalid);
           b.create<scf::YieldOp>(loc, xState);
           b.setInsertionPointAfter(xLoop);
@@ -2095,9 +2096,12 @@ public:
                 ? 1
                 : (inputPanels + panelsPerBank - 1) / panelsPerBank;
         lastInputBanks = inputBanks;
-        int64_t reservedBanks = externalInput ? 6 : 11;
+        // The stage needs patch, weights, accumulator and
+        // one temporary for bias/scale. Nested producers have their own
+        // lifetime checks in AssignPhysicalBanks.
+        int64_t reservedBanks = 4;
         if (stage.activation == 2)
-          reservedBanks += 2;
+          reservedBanks += stage.lutEntries == 4096 ? 4 : 1;
         if (inputBanks + static_cast<int64_t>(destination.banks.size()) +
                 reservedBanks <=
             target.bankNum)
@@ -3201,7 +3205,7 @@ public:
       return failure();
     for (auto &entry : gateCaches)
       releaseTile(entry.second);
-    releaseBank(b, loc, zeroBank);
+
     for (Value pack : hostPacks)
       b.create<memref::DeallocOp>(loc, pack);
     b.eraseOp(kernel);

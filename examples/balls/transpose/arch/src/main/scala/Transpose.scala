@@ -27,8 +27,8 @@ class Transpose(val b: GlobalConfig) extends Module {
   require(inBW == 1, "TransposeBall gather/scatter path requires inBW == 1")
   require(bankWidth % 8 == 0, "bankWidth must be byte-aligned")
   require(
-    ballConfig.InputNum * ballConfig.inputWidth == bankWidth,
-    "TransposeBall InputNum*inputWidth must equal bankWidth"
+    ballConfig.InputNum * ballConfig.inputWidth == 128 && (bankWidth == 64 || bankWidth == 128),
+    "Transpose uses 16-byte vectors and 64/128-bit Blink beats"
   )
 
   @public
@@ -112,12 +112,15 @@ class Transpose(val b: GlobalConfig) extends Module {
 
   val isI8     = elemBytesReg === 1.U
   val srcLane  = Mux(isI8, srcC(laneBitsI8 - 1, 0), srcC(laneBitsI32 - 1, 0))
-  val srcGroup = Mux(isI8, srcC >> laneBitsI8.U, srcC >> laneBitsI32.U)
-    .asTypeOf(UInt(log2Up(b.memDomain.bankNum + 1).W))
-  val srcAddr  = srcR
+  // Virtual groups still describe whole vectors. Beat selection only changes the row address.
+  private val beatShift = log2Ceil(128 / bankWidth)
+  private def beatIndex(col: UInt): UInt = Mux(isI8, col >> laneBitsI8, col >> laneBitsI32)
+  private def address(row: UInt, col: UInt): UInt =
+    if (beatShift == 0) row else Cat(row, beatIndex(col)(beatShift - 1, 0))
 
-  val dstGroup = Mux(isI8, dstVirtCol >> laneBitsI8.U, dstVirtCol >> laneBitsI32.U)
-    .asTypeOf(UInt(log2Up(b.memDomain.bankNum + 1).W))
+  val srcGroup = beatIndex(srcC) >> beatShift
+  val srcAddr  = address(srcR, srcC)
+  val dstGroup = beatIndex(dstVirtCol) >> beatShift
   val bytes    = cacheData.asTypeOf(Vec(rowBytes, UInt(8.W)))
   val words    = cacheData.asTypeOf(Vec(rowBytes / 4, UInt(32.W)))
 
@@ -147,7 +150,7 @@ class Transpose(val b: GlobalConfig) extends Module {
         val i8 = cmd.rs2(7, 0) === 8.U
         elemBytesReg := Mux(i8, 1.U, 4.U)
         epgReg       := Mux(i8, rowBytes.U, (rowBytes / 4).U)
-        wElemsReg    := Mux(i8, cmd.op1_col << laneBitsI8.U, cmd.op1_col << laneBitsI32.U)
+        wElemsReg    := Mux(i8, cmd.op1_col << (laneBitsI8 + beatShift), cmd.op1_col << (laneBitsI32 + beatShift))
         assert(cmd.iter > 0.U, "Transpose iter must be > 0")
         assert(cmd.op1_bank < b.memDomain.virtualBankCount.U, "Transpose input bank is invalid")
         assert(cmd.wr_bank < b.memDomain.virtualBankCount.U, "Transpose output bank is invalid")
@@ -189,17 +192,17 @@ class Transpose(val b: GlobalConfig) extends Module {
       when(cached && !needRead && !wrValid) {
         when(beatFill === 0.U) {
           wrGroup := dstGroup
-          wrAddr  := dstVirtRow
+          wrAddr  := address(dstVirtRow, dstVirtCol)
           wrBytes := VecInit(Seq.fill(rowBytes)(0.U(8.W)))
         }
         when(isI8) {
-          wrBytes(beatFill) := bytes(srcLane)
+          wrBytes(beatFill(laneBitsI8 - 1, 0)) := bytes(srcLane)
         }.otherwise {
-          val w = words(srcLane)
-          wrBytes(beatFill << 2)         := w(7, 0)
-          wrBytes((beatFill << 2) + 1.U) := w(15, 8)
-          wrBytes((beatFill << 2) + 2.U) := w(23, 16)
-          wrBytes((beatFill << 2) + 3.U) := w(31, 24)
+          val w = words(srcLane(laneBitsI32 - 1, 0))
+          wrBytes(beatFill(laneBitsI32 - 1, 0) << 2)         := w(7, 0)
+          wrBytes((beatFill(laneBitsI32 - 1, 0) << 2) + 1.U) := w(15, 8)
+          wrBytes((beatFill(laneBitsI32 - 1, 0) << 2) + 2.U) := w(23, 16)
+          wrBytes((beatFill(laneBitsI32 - 1, 0) << 2) + 3.U) := w(31, 24)
         }
         beatFill := beatFill + 1.U
 

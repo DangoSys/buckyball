@@ -19,7 +19,11 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
     .map(_.funct7)
     .getOrElse(throw new IllegalArgumentException("MAXPOOL not found in ballISA"))
 
-  require(b.memDomain.bankWidth == 128, "MaxPoolBall requires 128-bit bank rows")
+  private val beatBits = b.memDomain.bankWidth
+  require(beatBits == 64 || beatBits == 128)
+  private val lanes = beatBits / 8
+  private val beatsPerRow = 128 / beatBits // Instruction offsets count 16-byte rows.
+  private val logicalRows = b.memDomain.bankEntries / beatsPerRow
   require(mapping.inBW == 1, "MaxPoolBall requires inBW=1")
   require(mapping.outBW == 1, "MaxPoolBall requires outBW=1")
   require((funct >> 4) == 3, "MAXPOOL must encode one read and one write")
@@ -52,9 +56,10 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
   private val outputX                                                              = RegInit(0.U(8.W))
   private val kernelY                                                              = RegInit(0.U(8.W))
   private val kernelX                                                              = RegInit(0.U(8.W))
-  private val maximum                                                              = RegInit(VecInit(Seq.fill(16)("h80".U(8.W))))
-  private val writeData                                                            = Reg(UInt(128.W))
+  private val maximum                                                              = RegInit(VecInit(Seq.fill(lanes)("h80".U(8.W))))
+  private val writeData                                                            = Reg(UInt(beatBits.W))
 
+  private val half = if (beatsPerRow == 1) 0.U else outputRow(0)
   private val sourceY       = outputY * stride +& kernelY +& startRow
   private val sourceX       = outputX * stride +& kernelX +& startCol
   private val sourceValid   = sourceY >= padding && sourceX >= padding &&
@@ -78,7 +83,7 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
   io.bankRead(0).bank_id          := inputBank
   io.bankRead(0).group_id         := 0.U
   io.bankRead(0).io.req.valid     := false.B
-  io.bankRead(0).io.req.bits.addr := inputAddress
+  io.bankRead(0).io.req.bits.addr := inputAddress * beatsPerRow.U + half
   io.bankRead(0).io.resp.ready    := false.B
 
   io.bankWrite(0).rob_id           := robId
@@ -86,7 +91,7 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
   io.bankWrite(0).bank_id          := outputBank
   io.bankWrite(0).group_id         := 0.U
   io.bankWrite(0).io.req.valid     := false.B
-  io.bankWrite(0).io.req.bits.addr := outputAddress
+  io.bankWrite(0).io.req.bits.addr := outputAddress * beatsPerRow.U + half
   io.bankWrite(0).io.req.bits.data := writeData
   io.bankWrite(0).io.req.bits.mask := VecInit(Seq.fill(b.memDomain.bankMaskLen)(true.B))
   io.bankWrite(0).io.resp.ready    := false.B
@@ -136,12 +141,12 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
         val maxInputRow   = Mux(lastSourceRow < inputEnd, lastSourceRow - poolPadding, inSide - 1.U)
         val maxInputCol   = Mux(lastSourceCol < inputEnd, lastSourceCol - poolPadding, inSide - 1.U)
         assert(
-          !readsInput || inBase +& maxInputRow * inSide +& maxInputCol < b.memDomain.bankEntries.U,
+          !readsInput || inBase +& maxInputRow * inSide +& maxInputCol < logicalRows.U,
           "MAXPOOL input window exceeds bank depth"
         )
         assert(
           outSide * outSide === cmd.iter &&
-            outBase +& (outSide - 1.U) * outStride +& outSide <= b.memDomain.bankEntries.U,
+            outBase +& (outSide - 1.U) * outStride +& outSide <= logicalRows.U,
           "MAXPOOL output tile exceeds bank depth"
         )
         assert(
@@ -157,7 +162,7 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
         subRobId     := io.cmdReq.bits.sub_rob_id
         inputBank    := cmd.op1_bank
         outputBank   := cmd.wr_bank
-        iter         := cmd.iter
+        iter         := cmd.iter * beatsPerRow.U
         inputSide    := inSide
         outputSide   := outSide
         kernel       := kernelSize
@@ -173,7 +178,7 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
         outputX      := 0.U
         kernelY      := 0.U
         kernelX      := 0.U
-        maximum      := VecInit(Seq.fill(16)("h80".U(8.W)))
+        maximum      := VecInit(Seq.fill(lanes)("h80".U(8.W)))
         state        := scan
       }
     }
@@ -200,9 +205,9 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
     is(readResp) {
       io.bankRead(0).io.resp.ready := true.B
       when(io.bankRead(0).io.resp.fire) {
-        val data        = io.bankRead(0).io.resp.bits.data.asTypeOf(Vec(16, UInt(8.W)))
-        val nextMaximum = Wire(Vec(16, UInt(8.W)))
-        for (lane <- 0 until 16)
+        val data        = io.bankRead(0).io.resp.bits.data.asTypeOf(Vec(lanes, UInt(8.W)))
+        val nextMaximum = Wire(Vec(lanes, UInt(8.W)))
+        for (lane <- 0 until lanes)
           nextMaximum(lane) := Mux(data(lane).asSInt > maximum(lane).asSInt, data(lane), maximum(lane))
         maximum             := nextMaximum
         when(lastKernel) {
@@ -234,15 +239,17 @@ class MaxPoolBall(val b: GlobalConfig) extends Module with HasBlink with HasBall
           state := complete
         }.otherwise {
           outputRow := outputRow + 1.U
-          when(outputX +& 1.U === outputSide) {
-            outputX := 0.U
-            outputY := outputY + 1.U
-          }.otherwise {
-            outputX := outputX + 1.U
+          when(half === (beatsPerRow - 1).U) {
+            when(outputX +& 1.U === outputSide) {
+              outputX := 0.U
+              outputY := outputY + 1.U
+            }.otherwise {
+              outputX := outputX + 1.U
+            }
           }
           kernelY   := 0.U
           kernelX   := 0.U
-          maximum   := VecInit(Seq.fill(16)("h80".U(8.W)))
+          maximum   := VecInit(Seq.fill(lanes)("h80".U(8.W)))
           state     := scan
         }
       }

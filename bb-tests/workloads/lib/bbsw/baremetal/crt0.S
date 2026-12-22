@@ -11,6 +11,9 @@ _start:
     /* Enable FPU: set mstatus.FS = 01 (Initial) */
     li   t0, 0x2000          # mstatus.FS = 01 (bit 13)
     csrs mstatus, t0
+#ifdef __riscv_flen
+    csrwi fcsr, 0       # dynamic rounding defaults to round-to-nearest-even
+#endif
 
     /* Set up trap vector (mtvec) to trap_entry */
     la   t0, trap_entry

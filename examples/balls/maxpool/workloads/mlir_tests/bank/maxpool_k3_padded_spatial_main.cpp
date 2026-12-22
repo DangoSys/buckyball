@@ -5,9 +5,9 @@
 
 extern "C" void check_result(int8_t *, int8_t *data, int64_t offset,
                              int64_t rows, int64_t lanes, int64_t stride,
-                             int64_t lane_stride) {
-  constexpr int side = 8;
-  if (rows != BANK_LINES || lanes != BANK_WIDTH / 8 || stride != lanes ||
+                             int64_t lane_stride, int64_t base, int64_t side) {
+  if (rows != side * side || base + rows > BANK_LINES ||
+      lanes != BANK_WIDTH / 8 || stride != lanes ||
       lane_stride != 1)
     exit(1);
   for (int y = 0; y < side; ++y)
@@ -18,7 +18,7 @@ extern "C" void check_result(int8_t *, int8_t *data, int64_t offset,
           int iy = y + ky;
           int ix = x + kx;
           if (iy >= 0 && iy < side && ix >= 0 && ix < side) {
-            int8_t value = (iy * side + ix) % 31 - 15;
+            int8_t value = (base + iy * side + ix) % 31 - 15;
             if (value > expected)
               expected = value;
           }

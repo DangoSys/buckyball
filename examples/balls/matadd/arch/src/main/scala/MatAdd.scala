@@ -24,8 +24,11 @@ class MatAdd(val b: GlobalConfig) extends Module {
 
   require(mapping.inBW == 2, "MatAddBall requires two SRAM read ports")
   require(mapping.outBW == 1, "MatAddBall requires one SRAM write port")
-  require(b.memDomain.bankWidth == 128, "MatAddBall requires 128-bit SRAM rows")
-  require(b.memDomain.bankMaskLen == 16, "MatAddBall requires sixteen byte enables")
+  private val beatBits = b.memDomain.bankWidth
+  require(beatBits == 64 || beatBits == 128)
+  private val beatsPerRow = 128 / beatBits // Instruction offsets count 16-byte rows.
+  private val logicalRows = b.memDomain.bankEntries / beatsPerRow
+  require(b.memDomain.bankMaskLen == beatBits / 8, "MatAddBall requires byte enables")
 
   @public
   val io = IO(new Bundle {
@@ -50,15 +53,15 @@ class MatAdd(val b: GlobalConfig) extends Module {
   val group        = RegInit(0.U(5.W))
   val iter         = RegInit(0.U(countWidth.W))
   val line         = RegInit(0.U(addressWidth.W))
-  val aWord        = Reg(UInt(128.W))
-  val bWord        = Reg(UInt(128.W))
+  val aWord        = Reg(UInt(beatBits.W))
+  val bWord        = Reg(UInt(beatBits.W))
   val aRequestSent = RegInit(false.B)
   val bRequestSent = RegInit(false.B)
   val aReceived    = RegInit(false.B)
   val bReceived    = RegInit(false.B)
 
-  val sum = Wire(Vec(4, UInt(32.W)))
-  for (lane <- 0 until 4) {
+  val sum = Wire(Vec(beatBits / 32, UInt(32.W)))
+  for (lane <- 0 until beatBits / 32) {
     sum(lane) := (aWord(32 * lane + 31, 32 * lane) +&
       bWord(32 * lane + 31, 32 * lane))(31, 0)
   }
@@ -86,7 +89,7 @@ class MatAdd(val b: GlobalConfig) extends Module {
   io.bankWrite(0).io.req.valid     := false.B
   io.bankWrite(0).io.req.bits.addr := line
   io.bankWrite(0).io.req.bits.data := Cat(sum.reverse)
-  io.bankWrite(0).io.req.bits.mask := VecInit(Seq.fill(16)(true.B))
+  io.bankWrite(0).io.req.bits.mask := VecInit(Seq.fill(b.memDomain.bankMaskLen)(true.B))
   io.bankWrite(0).io.resp.ready    := false.B
 
   switch(state) {
@@ -110,7 +113,7 @@ class MatAdd(val b: GlobalConfig) extends Module {
         )
         assert(command.op1_col <= b.memDomain.bankNum.U, "MatAddBall bank groups must fit in physical banks")
         assert(
-          command.iter =/= 0.U && command.iter <= b.memDomain.bankEntries.U,
+          command.iter =/= 0.U && command.iter <= logicalRows.U,
           "MatAddBall iter must fit in one physical bank"
         )
         assert(command.special === 0.U, "MatAddBall reserves rs2")
@@ -123,7 +126,7 @@ class MatAdd(val b: GlobalConfig) extends Module {
         cBank        := command.wr_bank
         groups       := command.op1_col
         group        := 0.U
-        iter         := command.iter
+        iter         := command.iter * beatsPerRow.U
         line         := 0.U
         aRequestSent := false.B
         bRequestSent := false.B

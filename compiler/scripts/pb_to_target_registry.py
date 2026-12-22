@@ -136,6 +136,16 @@ def _core_compiler_dirs(chip, repo: Path) -> list[Path]:
     return result
 
 
+def _instruction_rows(core) -> tuple[int, int]:
+    """Pebble's 128-bit instruction rows span two beats on 64-bit Blink."""
+    bank = core.mem.bank
+    if core.pkg == "pebble" and bank.width == 64:
+        if bank.entries % 2 or core.mem.dma.bus_width != 128:
+            _die("64-bit Pebble Blink requires pairs of rows and 128-bit DMA")
+        return 128, bank.entries // 2
+    return bank.width, bank.entries
+
+
 def _emit(chip, target: str | None = None) -> str:
     profiles = [
         profile for profile in chip.profiles if target is None or profile.name == target
@@ -205,10 +215,11 @@ def _emit(chip, target: str | None = None) -> str:
         else:
             isa_ref = "llvm::ArrayRef<buckyball_target::BuckyballIsaEntry>()"
         chunks.append("")
+        width, entries = _instruction_rows(core)
         targets.append(
             "  {"
             f"{_cxx_string(profile.name)}, {_cxx_string(core.pkg)}, {profile.bank_num}, "
-            f"{profile.bank_width}, {profile.bank_entries}, "
+            f"{width}, {entries}, "
             f"{balls_ref}, {mappings_ref}, {isa_ref}"
             "},"
         )
@@ -247,7 +258,8 @@ def _emit_params_header(profile, core, virtual_bank_num: int, isa_dir: Path) -> 
         _die(f"profile {profile.name}: mmio geometry must be non-zero")
     if mmio.bank_width % 8 != 0:
         _die(f"profile {profile.name}: mmio.bank_width must be a multiple of 8")
-    row_bytes = bank.width // 8
+    width, entries = _instruction_rows(core)
+    row_bytes = width // 8
     mmio_bytes = mmio.bank_num * mmio.bank_entries * (mmio.bank_width // 8)
     if mmio_bytes % row_bytes != 0:
         _die(
@@ -263,9 +275,11 @@ def _emit_params_header(profile, core, virtual_bank_num: int, isa_dir: Path) -> 
         f"#define VIRTUAL_BANK_NUM {virtual_bank_num}",
         f"#define BB_PRIVATE_VBANK_MAX {core.frontend.vbank_id_upper_bound}",
         f"#define BB_SHARED_BANK_BASE {core.frontend.shared_bank_id_base}",
-        f"#define BANK_WIDTH {bank.width}",
-        f"#define BANK_LINES {bank.entries}",
-        f"#define BANK_ISQRT {_isqrt(bank.entries)}",
+        f"#define BLINK_WIDTH {bank.width}",
+        f"#define BANK_PHYSICAL_LINES {bank.entries}",
+        f"#define BANK_WIDTH {width}",
+        f"#define BANK_LINES {entries}",
+        f"#define BANK_ISQRT {_isqrt(entries)}",
         f"#define RVV_VLEN_BITS {core.gp_domain.v_len}",
         f"#define MMIO_BANK_NUM {mmio.bank_num}",
         f"#define MMIO_BANK_ENTRIES {mmio.bank_entries}",
