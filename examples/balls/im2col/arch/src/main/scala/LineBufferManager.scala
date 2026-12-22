@@ -16,9 +16,15 @@ class LineBufferManager(val b: GlobalConfig) extends Module {
   private val bankWidth    = b.memDomain.bankWidth
   private val lanesPerBeat = bankWidth / elemWidth
   require(isPow2(lanesPerBeat), "LineBuffer lanesPerBeat must be power of 2")
-  private val maxBeats     = maxIter * maxIter
+  // A command consumes one lane per logical input row, within one bank.
+  private val logicalRows  = b.memDomain.bankEntries / (128 / bankWidth)
+  private val maxBeats     = (maxIter * maxIter).min(logicalRows)
   require(isPow2(maxBeats) && maxBeats >= 2, "LineBuffer depth must be an even power of two")
   private val halfBeats    = maxBeats / 2
+  // FIXME: This is a local line-buffer address, sized for maxIter^2; it must not use
+  // the external bank address width. Each command's external footprint is
+  // checked separately against bankEntries in Im2colConfigRegs.
+  private val memoryAddrW  = log2Ceil(maxBeats)
   private val kW           = log2Ceil(maxKSize + 1)
   private val addrW        = log2Ceil(b.memDomain.bankEntries)
 
@@ -52,8 +58,8 @@ class LineBufferManager(val b: GlobalConfig) extends Module {
     val elemData  = Output(UInt(elemWidth.W))
   })
 
-  private val bufLo    = SyncReadMem(halfBeats, UInt(bankWidth.W))
-  private val bufHi    = SyncReadMem(halfBeats, UInt(bankWidth.W))
+  private val bufLo    = SyncReadMem(halfBeats, UInt(elemWidth.W))
+  private val bufHi    = SyncReadMem(halfBeats, UInt(elemWidth.W))
   private val active   = RegInit(false.B)
   private val pending  = RegInit(false.B)
   private val beat     = RegInit(0.U(addrW.W))
@@ -114,44 +120,35 @@ class LineBufferManager(val b: GlobalConfig) extends Module {
 
   private val memoryAddress = Mux(
     memoryWrite,
-    beat(log2Ceil(maxBeats) - 1, 0),
-    beatIndex(log2Ceil(maxBeats) - 1, 0)
+    beat.pad(memoryAddrW)(memoryAddrW - 1, 0),
+    beatIndex(memoryAddrW - 1, 0)
   )
 
-  private val memoryBank   = memoryAddress(log2Ceil(maxBeats) - 1)
+  private val memoryBank   = memoryAddress(memoryAddrW - 1)
   private val memoryRow    = memoryAddress(log2Ceil(halfBeats) - 1, 0)
   private val memoryEnable = memoryWrite || memoryRead
 
+  private val selected = io.bankRead(0).io.resp.bits.data.asTypeOf(Vec(lanesPerBeat, UInt(elemWidth.W)))(laneIndex)
   private val loData = bufLo.readWrite(
     memoryRow,
-    io.bankRead(0).io.resp.bits.data.asUInt,
+    selected,
     memoryEnable && !memoryBank,
     memoryWrite
   )
 
   private val hiData = bufHi.readWrite(
     memoryRow,
-    io.bankRead(0).io.resp.bits.data.asUInt,
+    selected,
     memoryEnable && memoryBank,
     memoryWrite
   )
 
   private val readBank   = RegEnable(memoryBank, false.B, memoryRead)
   private val memoryData = Mux(readBank, hiData, loData)
-  private val laneR      = RegInit(0.U(log2Ceil(lanesPerBeat).W))
-  private val boundR     = RegInit(false.B)
-  private val beatData   = RegInit(0.U(bankWidth.W))
-  private val laneD      = RegInit(0.U(log2Ceil(lanesPerBeat).W))
-  private val boundD     = RegInit(false.B)
-  private val elemHold   = RegInit(0.U(elemWidth.W))
-  laneR    := laneIndex
-  boundR   := inBound
-  beatData := memoryData
-  laneD    := laneR
-  boundD   := boundR
-  private val lanes =
-    beatData.asTypeOf(Vec(lanesPerBeat, UInt(elemWidth.W)))
-  elemHold := Mux(boundD, lanes(laneD), 0.U)
+  private val boundR   = RegNext(inBound, false.B)
+  private val boundD   = RegNext(boundR, false.B)
+  private val elemData = RegNext(memoryData)
+  private val elemHold = RegNext(Mux(boundD, elemData, 0.U), 0.U)
 
   io.elemData := elemHold
 }

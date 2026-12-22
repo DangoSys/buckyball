@@ -111,13 +111,9 @@ class BankAliasTable(val bankIdLen: Int, val vbankUpper: Int, val robEntries: In
           assert(aliasInUse(i), "BAT free on non-allocated alias")
           aliasInUse(i) := false.B
 
-          // Restore the predecessor only if it is still live.  A younger write
-          // can commit after an older write to the same vbank; in that case the
-          // older alias has already been freed and must not be resurrected.
+          // Commit is in order. If this is still the current alias, no younger
+          // write exists and every older write has already committed.
           when(v2a(entWrVbank(i)) === entNewAlias(i)) {
-            // GlobalROB commits in order. If this is still the latest writer,
-            // every earlier writer retired before or alongside it. Restoring
-            // its predecessor can bind a reader to a recycled ROB slot.
             v2a(entWrVbank(i)) := entWrVbank(i)
           }
         }

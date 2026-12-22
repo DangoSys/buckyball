@@ -13,11 +13,15 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
   private val param         = SMatMulBallParam(b)
   private val rows          = param.tileRows
   private val cols          = param.tileCols
-  private val beatBits = b.memDomain.bankWidth
-  require(beatBits == 64 || beatBits == 128)
-  private val beatsPerRow = 128 / beatBits // Instruction offsets count 16-byte rows.
-  private val logicalRows = b.memDomain.bankEntries / beatsPerRow
-  private val resultWords = 512 / beatBits
+  private val beatBits      = b.memDomain.bankWidth
+  private val resultBits    = cols * 32
+  private val resultWords   = resultBits / beatBits
+  private val beatsPerRow   = 128 / beatBits // DMA offsets count 16-byte rows.
+  private val logicalRows   = b.memDomain.bankEntries / beatsPerRow
+  private val biasLines     = resultBits / 128
+  private val kShift        = log2Ceil(cols)
+  require((cols == 8 || cols == 16) && cols * 8 == beatBits)
+  require(rows == 8, "SMatMul uses 8-row tiles")
   private val addressWidth  = log2Ceil(b.memDomain.bankEntries)
   private val bankIdWidth   = b.memDomain.vbankIdWidth
   private val maxOutputRows = b.memDomain.bankEntries / resultWords
@@ -82,20 +86,25 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
   private val firstBlock  = RegInit(false.B)
   private val lastBlock   = RegInit(false.B)
   private val vectorMode  = RegInit(false.B)
-  private val biasValid   = RegInit(false.B)
-  private val chainLive   = RegInit(false.B)
+  // rs2[32] selects a two-beat row stride, rs2[33] selects the
+  // column offset and accumulator context. Each instruction writes N=cols.
+  private val strided     = RegInit(false.B)
+  private val context     = RegInit(0.U(1.W))
+  private val biasValid   = RegInit(VecInit(Seq.fill(2)(false.B)))
+  private val chainLive   = RegInit(VecInit(Seq.fill(2)(false.B)))
+  private val chainStride = Reg(Vec(2, Bool()))
   private val biasBank    = RegInit(0.U(bankIdWidth.W))
   private val biasBase    = RegInit(0.U(log2Ceil(b.memDomain.bankEntries).W))
   private val biasRow     = RegInit(0.U(log2Ceil(resultWords).W))
-  private val biasWords   = Reg(Vec(resultWords, UInt(beatBits.W)))
+  private val biasWords   = Reg(Vec(2, Vec(resultWords, UInt(beatBits.W))))
 
   private val aBank      = RegInit(0.U(bankIdWidth.W))
   private val bBank      = RegInit(0.U(bankIdWidth.W))
   private val cBank      = RegInit(0.U(bankIdWidth.W))
   private val cBase      = RegInit(0.U(addressWidth.W))
-  private val chainRows  = RegInit(0.U(12.W))
-  private val chainCBank = RegInit(0.U(bankIdWidth.W))
-  private val chainCBase = RegInit(0.U(addressWidth.W))
+  private val chainRows  = Reg(Vec(2, UInt(12.W)))
+  private val chainCBank = Reg(Vec(2, UInt(bankIdWidth.W)))
+  private val chainCBase = Reg(Vec(2, UInt(addressWidth.W)))
 
   private val outputTileCount    = RegInit(0.U(8.W))
   private val reductionTileCount = RegInit(0.U(8.W))
@@ -104,15 +113,15 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
   private val accumulatorRow     = RegInit(0.U(4.W))
   private val resultRow          = RegInit(0.U(4.W))
   private val outputWord         = RegInit(0.U(log2Ceil(resultWords).W))
-  private val aRowsRequested     = RegInit(0.U(log2Ceil(rows * beatsPerRow + 1).W))
-  private val aRowsStored        = RegInit(0.U(log2Ceil(rows * beatsPerRow + 1).W))
-  private val bRowsRequested     = RegInit(0.U(log2Ceil(cols * beatsPerRow + 1).W))
-  private val bRowsStored        = RegInit(0.U(log2Ceil(cols * beatsPerRow + 1).W))
-  private val cRowData           = Reg(UInt(512.W))
+  private val aRowsRequested     = RegInit(0.U(log2Ceil(rows + 1).W))
+  private val aRowsStored        = RegInit(0.U(log2Ceil(rows + 1).W))
+  private val bRowsRequested     = RegInit(0.U(log2Ceil(cols + 1).W))
+  private val bRowsStored        = RegInit(0.U(log2Ceil(cols + 1).W))
+  private val cRowData           = Reg(UInt(resultBits.W))
 
-  private val aRows       = Reg(Vec(rows * beatsPerRow, UInt(beatBits.W)))
-  private val bRows       = Reg(Vec(cols * beatsPerRow, UInt(beatBits.W)))
-  private val accumulator = SyncReadMem(accDepth, UInt(512.W))
+  private val aRows       = Reg(Vec(rows, UInt(beatBits.W)))
+  private val bRows       = Reg(Vec(cols, UInt(beatBits.W)))
+  private val accumulator = SyncReadMem(accDepth, UInt(resultBits.W))
   private val array: Instance[Array] = Instantiate(new Array(b))
 
   private val computeGlobalRow = outputTile * rows.U + accumulatorRow
@@ -120,14 +129,11 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
   private val accumulatorRead  = state === readAccumulator || state === readResult
   private val accumulatorWrite = state === initAccumulator || state === writeAccumulator
 
-  private val accumulatorAddress = Mux(
-    state === readResult,
-    resultGlobalRow(accAddrWidth - 1, 0),
-    computeGlobalRow(accAddrWidth - 1, 0)
-  )
-
-  private val biasData             = Cat(biasWords.reverse)
-  private val accumulatorWriteData = Wire(UInt(512.W))
+  private def resultIndex(row: UInt): UInt = Mux(strided, Cat(row, context), row)
+  private val accumulatorAddress =
+    resultIndex(Mux(state === readResult, resultGlobalRow, computeGlobalRow))(accAddrWidth - 1, 0)
+  private val biasData = biasWords(context).asUInt
+  private val accumulatorWriteData = Wire(UInt(resultBits.W))
 
   private val accumulatorData = accumulator.readWrite(
     accumulatorAddress,
@@ -139,20 +145,21 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
   private val accumulatedResult = Wire(Vec(cols, UInt(32.W)))
   for (column <- 0 until cols) {
     val oldValue = accumulatorData(32 * column + 31, 32 * column).asSInt
-    val newValue = array.io.result(accumulatorRow)(32 * column + 31, 32 * column).asSInt
+    val newValue = array.io.result(accumulatorRow(log2Ceil(rows) - 1, 0))(32 * column + 31, 32 * column).asSInt
     accumulatedResult(column) := (oldValue + newValue).asUInt
   }
-  accumulatorWriteData := Mux(state === initAccumulator, biasData, Cat(accumulatedResult.reverse))
-  assert(!(accumulatorRead && accumulatorWrite), "SMatMulBall accumulator SRAM is single-port")
+  accumulatorWriteData := Mux(state === initAccumulator, biasData, accumulatedResult.asUInt)
 
-  private val aTileLine = Mux(
-    vectorMode,
-    reductionTile,
-    (outputTile * reductionTileCount + reductionTile) * rows.U
-  )
-
-  private val bTileLine = reductionTile * cols.U
-  private val cLine     = cBase * beatsPerRow.U +& resultGlobalRow * resultWords.U +& outputWord
+  private val tile = outputTile * reductionTileCount + reductionTile
+  // A is either packed by native K tiles or stored as pairs of adjacent
+  // K tiles per row. A vector is contiguous in both layouts.
+  private val aLine = Mux(vectorMode, reductionTile,
+    Mux(strided, Cat((tile >> 1) * rows.U + aRowsRequested, reductionTile(0)),
+      tile * rows.U + aRowsRequested))
+  private val bRow = reductionTile * cols.U + bRowsRequested
+  private val bLine = Mux(strided, Cat(bRow, context), bRow)
+  private val cLine = cBase * beatsPerRow.U +& resultIndex(resultGlobalRow) * resultWords.U +& outputWord
+  private val aCount = Mux(vectorMode, 1.U, rows.U)
 
   for (port <- 0 until mapping.inBW) {
     io.bankRead(port).rob_id           := robId
@@ -167,17 +174,17 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
   io.bankRead(0).io.req.valid     := Mux(
     state === biasReadReq,
     true.B,
-    state === loadTile && aRowsRequested < Mux(vectorMode, beatsPerRow.U, (rows * beatsPerRow).U)
+    state === loadTile && aRowsRequested < aCount
   )
   io.bankRead(0).io.req.bits.addr := Mux(
     state === biasReadReq,
     (biasBase * beatsPerRow.U +& biasRow)(addressWidth - 1, 0),
-    (aTileLine * beatsPerRow.U + aRowsRequested)(addressWidth - 1, 0)
+    aLine(addressWidth - 1, 0)
   )
-  io.bankRead(0).io.resp.ready    := state === biasReadResp || (state === loadTile && aRowsStored < (rows * beatsPerRow).U)
-  io.bankRead(1).io.req.valid     := state === loadTile && bRowsRequested < (cols * beatsPerRow).U
-  io.bankRead(1).io.req.bits.addr := (bTileLine * beatsPerRow.U + bRowsRequested)(addressWidth - 1, 0)
-  io.bankRead(1).io.resp.ready    := state === loadTile && bRowsStored < (cols * beatsPerRow).U
+  io.bankRead(0).io.resp.ready    := state === biasReadResp || (state === loadTile && aRowsStored < rows.U)
+  io.bankRead(1).io.req.valid     := state === loadTile && bRowsRequested < cols.U
+  io.bankRead(1).io.req.bits.addr := bLine(addressWidth - 1, 0)
+  io.bankRead(1).io.resp.ready    := state === loadTile && bRowsStored < cols.U
 
   private val cWords = cRowData.asTypeOf(Vec(resultWords, UInt(beatBits.W)))
   io.bankWrite(0).rob_id           := robId
@@ -191,9 +198,9 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
   io.bankWrite(0).io.resp.ready    := state === waitForCWrite
 
   array.io.start := state === loadTile &&
-    aRowsStored === Mux(vectorMode, beatsPerRow.U, (rows * beatsPerRow).U) && bRowsStored === (cols * beatsPerRow).U
-  array.io.aRows := aRows.asTypeOf(Vec(rows, UInt(128.W)))
-  array.io.bRows := bRows.asTypeOf(Vec(cols, UInt(128.W)))
+    aRowsStored === aCount && bRowsStored === cols.U
+  array.io.aRows := aRows
+  array.io.bRows := bRows
 
   io.cmdReq.ready            := state === idle
   io.cmdResp.valid           := state === complete
@@ -219,23 +226,27 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
     robId       := io.cmdReq.bits.rob_id
     isSub       := io.cmdReq.bits.is_sub
     subRobId    := io.cmdReq.bits.sub_rob_id
+    val ctx     = command.rs2(33).asUInt
+    val stride2 = command.rs2(32)
+    context     := ctx
+    strided     := stride2
     biasCommand := isBias
 
     when(isBias) {
       assert(command.rs1(29, 10) === 0.U, "SMATMUL_BIAS reserves bank1 and bank2")
-      assert(command.iter === 4.U, "SMATMUL_BIAS iter must be four rows")
-      assert(command.rs2(63, 6) === 0.U, "SMATMUL_BIAS reserves rs2[63:6]")
+      assert(command.iter === biasLines.U, "SMATMUL_BIAS length must match N")
+      assert(!command.rs2(63, 34).orR && !command.rs2(32, 7).orR, "Invalid SMATMUL_BIAS fields")
       assert(
-        command.rs2(5, 0) +& 4.U <= logicalRows.U,
-        "SMATMUL_BIAS inputBase plus four rows must fit one bank"
+        command.rs2(6, 0) +& biasLines.U <= logicalRows.U,
+        "SMATMUL_BIAS inputBase plus bias rows must fit one bank"
       )
       assert(
         command.op1_col === 1.U && command.op2_col === 0.U && command.wr_col === 0.U,
         "SMATMUL_BIAS requires exactly one input bank"
       )
-      assert(!chainLive, "SMATMUL_BIAS cannot replace bias during an accumulation chain")
+      assert(!chainLive.asUInt.orR, "SMATMUL_BIAS cannot replace bias during an accumulation chain")
       biasBank := command.op1_bank
-      biasBase := command.rs2(5, 0)
+      biasBase := command.rs2(6, 0)
       biasRow  := 0.U
     }.otherwise {
       assert(command.rs1(19, 10) < b.memDomain.virtualBankCount.U, "SMATMUL_OS input bank 1 is invalid")
@@ -253,30 +264,30 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
         rows === 1.U || (rows =/= 0.U && rows(2, 0) === 0.U),
         "SMATMUL_OS M must be one or a positive multiple of 8"
       )
-      assert(columns === cols.U, "SMATMUL_OS N must be 16")
-      assert(reduction =/= 0.U && reduction(3, 0) === 0.U, "SMATMUL_OS K must be a positive multiple of 16")
-      assert(command.rs2(63, 32) === 0.U, "SMATMUL_OS reserves rs2[63:32]")
-      assert(
-        Mux(rows === 1.U, reduction >> 4, (rows * reduction) >> 4) <= logicalRows.U,
-        "SMATMUL_OS A footprint exceeds bank depth"
-      )
-      assert(reduction <= logicalRows.U, "SMATMUL_OS B footprint exceeds bank depth")
-      assert(
-        command.rs2(31, 26) +& rows * 4.U <= logicalRows.U,
-        "SMATMUL_OS C footprint exceeds bank depth"
-      )
+      assert(columns === cols.U, "SMATMUL_OS N must match the physical array")
+      assert(reduction =/= 0.U && !reduction(kShift - 1, 0).orR, "Invalid K tile count")
+      assert(!command.rs2(63, 34).orR && (stride2 || !ctx.orR), "Invalid SMATMUL_OS addressing")
+      when(stride2) {
+        assert((cols == 8).B && !reduction(kShift), "Strided A requires paired K tiles")
+      }
+      assert((rows * reduction >> kShift) <= b.memDomain.bankEntries.U, "SMATMUL_OS A overflow")
+      assert(Mux(stride2, reduction << 1, reduction) <= b.memDomain.bankEntries.U, "SMATMUL_OS B overflow")
+      val span = Mux(stride2, rows << 1, rows)
+      assert(command.rs2(31, 26) +& span * biasLines.U <= logicalRows.U, "SMATMUL_OS C overflow")
+      assert(!chainLive(~ctx) || (stride2 && chainStride(~ctx)), "Accumulator contexts overlap")
       when(first) {
-        assert(!chainLive, "SMATMUL_OS first block cannot start while a chain is live")
-        assert(biasValid, "SMATMUL_OS first block requires a bias preload")
-        chainLive  := true.B
-        chainRows  := rows
-        chainCBank := command.wr_bank
-        chainCBase := command.rs2(31, 26)
+        assert(!chainLive(ctx), "SMATMUL_OS first block cannot start while a chain is live")
+        assert(biasValid(ctx), "SMATMUL_OS first block requires a bias preload")
+        chainStride(ctx) := stride2
+        chainLive(ctx)  := true.B
+        chainRows(ctx)  := rows
+        chainCBank(ctx) := command.wr_bank
+        chainCBase(ctx) := command.rs2(31, 26)
       }.otherwise {
-        assert(chainLive, "SMATMUL_OS continuation requires a live chain")
+        assert(chainLive(ctx), "SMATMUL_OS continuation requires a live chain")
         assert(
-          rows === chainRows && command.wr_bank === chainCBank &&
-            command.rs2(31, 26) === chainCBase,
+          stride2 === chainStride(ctx) && rows === chainRows(ctx) && command.wr_bank === chainCBank(ctx) &&
+            command.rs2(31, 26) === chainCBase(ctx),
           "SMATMUL_OS continuation changed M or C destination/base"
         )
       }
@@ -289,7 +300,7 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
       cBank              := command.wr_bank
       cBase              := command.rs2(31, 26)
       outputTileCount    := Mux(rows === 1.U, 1.U, rows >> 3)
-      reductionTileCount := reduction >> 4
+      reductionTileCount := reduction >> kShift
       outputTile         := 0.U
       reductionTile      := 0.U
       accumulatorRow     := 0.U
@@ -299,7 +310,7 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
       aRowsStored        := 0.U
       bRowsRequested     := 0.U
       bRowsStored        := 0.U
-      for (row <- beatsPerRow until aRows.length) {
+      for (row <- 1 until aRows.length) {
         aRows(row) := 0.U
       }
     }
@@ -314,9 +325,9 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
     state := biasReadResp
   }
   when(state === biasReadResp && io.bankRead(0).io.resp.fire) {
-    biasWords(biasRow) := io.bankRead(0).io.resp.bits.data
+    biasWords(context)(biasRow) := io.bankRead(0).io.resp.bits.data
     when(biasRow === (resultWords - 1).U) {
-      biasValid := true.B
+      biasValid(context) := true.B
       state     := complete
     }.otherwise {
       biasRow := biasRow + 1.U
@@ -347,14 +358,14 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
     when(io.bankRead(0).io.req.fire)(aRowsRequested := aRowsRequested + 1.U)
     when(io.bankRead(1).io.req.fire)(bRowsRequested := bRowsRequested + 1.U)
     when(io.bankRead(0).io.resp.fire) {
-      aRows(aRowsStored(log2Ceil(rows * beatsPerRow) - 1, 0)) := io.bankRead(0).io.resp.bits.data
+      aRows(aRowsStored(log2Ceil(rows) - 1, 0)) := io.bankRead(0).io.resp.bits.data
       aRowsStored              := aRowsStored + 1.U
     }
     when(io.bankRead(1).io.resp.fire) {
-      bRows(bRowsStored(log2Ceil(cols * beatsPerRow) - 1, 0)) := io.bankRead(1).io.resp.bits.data
+      bRows(bRowsStored(log2Ceil(cols) - 1, 0)) := io.bankRead(1).io.resp.bits.data
       bRowsStored              := bRowsStored + 1.U
     }
-    when(aRowsStored === Mux(vectorMode, beatsPerRow.U, (rows * beatsPerRow).U) && bRowsStored === (cols * beatsPerRow).U) {
+    when(aRowsStored === aCount && bRowsStored === cols.U) {
       state := runArray
     }
   }
@@ -422,7 +433,7 @@ class SMatMulUnit(val b: GlobalConfig) extends Module {
       resultRow  := 0.U
       state      := readResult
     }.otherwise {
-      chainLive := false.B
+      chainLive(context) := false.B
       state     := complete
     }
   }

@@ -10,7 +10,8 @@ def SMatMulMatmulOp : Buckyball_Op<"smatmul_matmul"> {
   let description = [{
     Performs C[M,N] = A[M,K] x B[K,N] with int8 inputs / int32 output.
     Memrefs must already match the SMatMulBall bank tile layout. Logical N
-    may exceed 16; bank lowering emits one 16-lane C panel at a time.
+    may span multiple native panels. Pebble emits one command per eight
+    columns for each reduction block.
   }];
   let arguments = (ins MemRefRankOf<[AnyType], [2]>:$aMemArray,
                        MemRefRankOf<[AnyType], [2]>:$bMemArray,
@@ -39,8 +40,8 @@ def SMatMulOp : Buckyball_Op<"smatmul"> {
 def SMatMulBiasOp : Buckyball_Op<"smatmul_bias"> {
   let summary = "Preload one 16-channel INT32 bias vector";
   let description = [{
-    Reads four 128-bit SRAM rows containing 16 INT32 bias values. SMatMulBall
-    uses the retained vector to initialize every new 16x16 accumulator tile.
+    Reads four 16-byte DMA lines containing 16 INT32 bias values. On Pebble
+    the compiler preloads two independent eight-channel bias contexts.
   }];
   let arguments = (ins I64:$biasBankId, I64:$inputBase);
   let assemblyFormat = "$biasBankId `,` $inputBase attr-dict `:` "

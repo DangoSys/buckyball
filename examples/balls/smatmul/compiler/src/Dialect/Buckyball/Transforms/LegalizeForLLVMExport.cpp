@@ -24,11 +24,47 @@ namespace {
 
 uint64_t matrixCfg(uint64_t rows, uint64_t cols, bool first = true,
                    bool last = true) {
-  if (rows == 0 || rows > 0xfff || (rows != 1 && rows % 8) || cols != 16)
-    llvm::report_fatal_error(
-        "matrix cfg: rows must be 1 or a multiple of 8 and cols must be 16");
+  if (rows == 0 || rows > 0xfff || (rows != 1 && rows % 8) ||
+      (cols != 8 && cols != 16))
+    llvm::report_fatal_error("matrix cfg: rows must be 1 or a multiple of 8 "
+                             "and cols must be 8 or 16");
   return fieldBits(rows, 0, 11) | fieldBits(cols, 12, 23) |
          (uint64_t(first) << 24) | (uint64_t(last) << 25);
+}
+
+// The packed 16-byte ABI is lowered here. Each native instruction
+// addresses one panel, with its own bias and reduction context.
+static uint64_t arrayCols() {
+  return buckyball_target::getBuckyballBallParam("SMatMulBall", "tileCols");
+}
+
+static void emitPanels(ConversionPatternRewriter &rewriter, Location loc,
+                       Value rs1, Value cfg, uint64_t columns) {
+  const auto funct = rewriter.getI32IntegerAttr(
+      buckyball_target::getBuckyballFunct7("SMATMUL_OS"));
+  for (uint64_t panel = 0; panel < columns / arrayCols(); ++panel) {
+    Value rs2 = cfg;
+    if (columns > arrayCols()) {
+      uint64_t address = (1ULL << 32) | (panel << 33);
+      rs2 = rewriter.create<arith::OrIOp>(loc, cfg,
+                                          cstI64(rewriter, loc, address));
+    }
+    rewriter.create<CustomIntrOp>(loc, rs1, rs2, funct);
+  }
+}
+
+static void emitBiasPanels(ConversionPatternRewriter &rewriter, Location loc,
+                           Value bank, uint64_t base, uint64_t columns) {
+  const uint64_t lines = arrayCols() / 4;
+  Value rs1 =
+      packRs1BankIter(rewriter, loc, bank, cstI64(rewriter, loc, lines));
+  for (uint64_t panel = 0; panel < columns / arrayCols(); ++panel) {
+    uint64_t rs2 = (panel << 33) | (base + panel * lines);
+    rewriter.create<CustomIntrOp>(
+        loc, rs1, cstI64(rewriter, loc, rs2),
+        rewriter.getI32IntegerAttr(
+            buckyball_target::getBuckyballFunct7("SMATMUL_BIAS")));
+  }
 }
 
 struct SMatMulMatmulLowering : public ConvertOpToLLVMPattern<SMatMulMatmulOp> {
@@ -63,12 +99,13 @@ struct SMatMulMatmulLowering : public ConvertOpToLLVMPattern<SMatMulMatmulOp> {
     const int64_t bankDepth = buckyball_target::getBuckyballTarget().bankDepth;
     if (bankDepth <= 0)
       return op.emitError("smatmul lowering requires target bankDepth > 0");
-    // A occupies m lines, B occupies k lines, and packed int32 C occupies 2m.
-    if (m == 0 || n != 16 || k != 16 || m % 8 != 0 ||
-        m > static_cast<uint64_t>(bankDepth / 2) ||
-        k > static_cast<uint64_t>(bankDepth))
-      return rewriter.notifyMatchFailure(
-          op, "SMatMul requires K/N exactly 16 and A/B/C to fit their banks");
+    // A and B are contiguous tiles. DMA lengths count 16-byte lines.
+    if (m == 0 || m % 8 || (n != arrayCols() && n != 16) || k != n ||
+        m > static_cast<uint64_t>(bankDepth) / (n / 4) ||
+        k * n / 16 > static_cast<uint64_t>(bankDepth))
+      return rewriter.notifyMatchFailure(op,
+                                         "SMatMul requires a native or packed "
+                                         "square K/N tile that fits in a bank");
     if (!aTy.getElementType().isInteger(8) ||
         !bTy.getElementType().isInteger(8) ||
         !cTy.getElementType().isInteger(32))
@@ -78,20 +115,44 @@ struct SMatMulMatmulLowering : public ConvertOpToLLVMPattern<SMatMulMatmulOp> {
     const uint64_t aBank = 0;
     const uint64_t bBank = 1;
     const uint64_t cBank = 2;
-    uint64_t depthA = m; // K <= 16 => one bank row per M row
-    uint64_t depthB = k;
-    uint64_t depthC = 2 * m;
+    uint64_t depthA = m * k / 16;
+    uint64_t depthB = k * n / 16;
+    uint64_t depthC = m * n / 4;
 
     emitMset(rewriter, loc, aBank, 1, 1, 1);
     emitMset(rewriter, loc, bBank, 1, 1, 1);
-    emitMset(rewriter, loc, cBank, 1, 2, 1);
+    emitMset(rewriter, loc, cBank, 1, 1, 1);
 
     Value aPtr = extractPtr(rewriter, loc, aMem);
     Value bPtr = extractPtr(rewriter, loc, bMem);
-    auto packedType = MemRefType::get({static_cast<int64_t>(depthC), 8},
-                                      cTy.getElementType());
+    auto packedType = MemRefType::get(cTy.getShape(), cTy.getElementType());
     Value packed = rewriter.create<memref::AllocOp>(loc, packedType);
     Value packedPtr = extractPtr(rewriter, loc, packed);
+
+    // Plain matmul has no bias. Stage a zero vector in the unused C bank
+    // before the first product overwrites it.
+    Value zeroIndex = rewriter.create<arith::ConstantIndexOp>(loc, 0);
+    Value zeroI32 = rewriter.create<arith::ConstantIntOp>(loc, 0, 32);
+    for (uint64_t i = 0; i < n; ++i) {
+      Value col = rewriter.create<arith::ConstantIndexOp>(loc, i);
+      rewriter.create<memref::StoreOp>(loc, zeroI32, packed,
+                                       ValueRange{zeroIndex, col});
+    }
+    Value biasBank = cstI64(rewriter, loc, cBank);
+    Value biasLoad =
+        packRs1BankIter(rewriter, loc, biasBank, cstI64(rewriter, loc, n / 4));
+    Value biasPtr =
+        packRs2MemStride(rewriter, loc, packedPtr, cstI64(rewriter, loc, 1));
+    if (rushB) {
+      Type ptrType = LLVM::LLVMPointerType::get(rewriter.getContext());
+      rewriter.create<RushBMvinOp>(
+          loc, biasLoad, biasPtr,
+          LLVM::IntToPtrOp::create(rewriter, loc, ptrType, packedPtr));
+    } else {
+      emitDmaCacheFlush(rewriter, loc);
+      rewriter.create<MvinIntrOp>(loc, biasLoad, biasPtr);
+    }
+    emitBiasPanels(rewriter, loc, biasBank, 0, n);
 
     Value rs1A = packRs1BankIter(rewriter, loc, cstI64(rewriter, loc, aBank),
                                  cstI64(rewriter, loc, depthA));
@@ -123,15 +184,12 @@ struct SMatMulMatmulLowering : public ConvertOpToLLVMPattern<SMatMulMatmulOp> {
       rewriter.create<MvinIntrOp>(loc, rs1B, rs2B);
     }
 
-    rewriter.create<CustomIntrOp>(
-        loc,
-        packRs1BanksIter(rewriter, loc, cstI64(rewriter, loc, aBank),
-                         cstI64(rewriter, loc, bBank),
-                         cstI64(rewriter, loc, cBank),
-                         cstI64(rewriter, loc, k)),
-        cstI64(rewriter, loc, matrixCfg(m, n)),
-        rewriter.getI32IntegerAttr(
-            buckyball_target::getBuckyballFunct7("SMATMUL_OS")));
+    emitPanels(rewriter, loc,
+               packRs1BanksIter(rewriter, loc, cstI64(rewriter, loc, aBank),
+                                cstI64(rewriter, loc, bBank),
+                                cstI64(rewriter, loc, cBank),
+                                cstI64(rewriter, loc, k)),
+               cstI64(rewriter, loc, matrixCfg(m, arrayCols())), n);
 
     Value rs1C = packRs1BankIter(rewriter, loc, cstI64(rewriter, loc, cBank),
                                  cstI64(rewriter, loc, depthC));
@@ -155,8 +213,6 @@ struct SMatMulMatmulLowering : public ConvertOpToLLVMPattern<SMatMulMatmulOp> {
 
     Value indexZero = rewriter.create<arith::ConstantIndexOp>(loc, 0);
     Value indexOne = rewriter.create<arith::ConstantIndexOp>(loc, 1);
-    Value indexTwo = rewriter.create<arith::ConstantIndexOp>(loc, 2);
-    Value indexEight = rewriter.create<arith::ConstantIndexOp>(loc, 8);
     Value indexM = rewriter.create<arith::ConstantIndexOp>(loc, m);
     Value indexN = rewriter.create<arith::ConstantIndexOp>(loc, n);
     auto rowLoop =
@@ -167,13 +223,8 @@ struct SMatMulMatmulLowering : public ConvertOpToLLVMPattern<SMatMulMatmulOp> {
         rewriter.create<scf::ForOp>(loc, indexZero, indexN, indexOne);
     rewriter.setInsertionPointToStart(columnLoop.getBody());
     Value column = columnLoop.getInductionVar();
-    Value packedRow = rewriter.create<arith::AddIOp>(
-        loc, rewriter.create<arith::MulIOp>(loc, row, indexTwo),
-        rewriter.create<arith::DivUIOp>(loc, column, indexEight));
-    Value packedColumn =
-        rewriter.create<arith::RemUIOp>(loc, column, indexEight);
-    Value value = rewriter.create<memref::LoadOp>(
-        loc, packed, ValueRange{packedRow, packedColumn});
+    Value value =
+        rewriter.create<memref::LoadOp>(loc, packed, ValueRange{row, column});
     rewriter.create<memref::StoreOp>(loc, value, cMem, ValueRange{row, column});
     rewriter.setInsertionPointAfter(rowLoop);
     rewriter.create<memref::DeallocOp>(loc, packed);
@@ -209,20 +260,23 @@ struct SMatMulLowering : public ConvertOpToLLVMPattern<SMatMulOp> {
     uint64_t rows = cfg & 0xfff;
     uint64_t cols = (cfg >> 12) & 0xfff;
     uint64_t k = (cfg >> 24) & 0xfff;
-    if (rows == 0 || (rows != 1 && rows % 8) || cols != 16 || k == 0 ||
-        k % 16 || rows * 4 > static_cast<uint64_t>(bankDepth))
+    if (rows == 0 || (rows != 1 && rows % 8) ||
+        (cols != 16 && cols != arrayCols()) || k == 0 || k % cols ||
+        rows * (cols / 4) > static_cast<uint64_t>(bankDepth))
       return op.emitError("SMatMul matrix shape or C footprint is invalid");
     auto base = adaptor.getOutputBase().getDefiningOp<arith::ConstantOp>();
     auto baseAttr =
         base ? dyn_cast<IntegerAttr>(base.getValue()) : IntegerAttr();
     if (!baseAttr || baseAttr.getInt() < 0 ||
-        baseAttr.getInt() + rows * 4 > bankDepth)
+        baseAttr.getInt() + rows * (cols / 4) >
+            static_cast<uint64_t>(bankDepth))
       return op.emitError(
           "SMatMul outputBase must be constant and fit C in bank");
     Value rs1 = packRs1BanksIter(
         rewriter, loc, adaptor.getOp1BankId(), adaptor.getOp2BankId(),
         adaptor.getResultBankId(), cstI64(rewriter, loc, k));
-    Value rs2 = cstI64(rewriter, loc, matrixCfg(rows, cols, false, false));
+    Value rs2 =
+        cstI64(rewriter, loc, matrixCfg(rows, arrayCols(), false, false));
     Value first = rewriter.create<arith::ExtUIOp>(loc, rewriter.getI64Type(),
                                                   adaptor.getFirst());
     Value last = rewriter.create<arith::ExtUIOp>(loc, rewriter.getI64Type(),
@@ -237,10 +291,8 @@ struct SMatMulLowering : public ConvertOpToLLVMPattern<SMatMulOp> {
         loc, rs2,
         rewriter.create<arith::ShLIOp>(loc, adaptor.getOutputBase(),
                                        cstI64(rewriter, loc, 26)));
-    rewriter.replaceOpWithNewOp<CustomIntrOp>(
-        op, rs1, rs2,
-        rewriter.getI32IntegerAttr(
-            buckyball_target::getBuckyballFunct7("SMATMUL_OS")));
+    emitPanels(rewriter, loc, rs1, rs2, cols);
+    rewriter.eraseOp(op);
     return success();
   }
 
@@ -266,12 +318,9 @@ struct SMatMulBiasLowering : public ConvertOpToLLVMPattern<SMatMulBiasOp> {
                 buckyball_target::getBuckyballTarget().bankDepth))
       return op.emitError(
           "SMatMul bias inputBase must be constant and fit in bank");
-    Value rs1 = packRs1BankIter(rewriter, loc, adaptor.getBiasBankId(),
-                                cstI64(rewriter, loc, 4));
-    rewriter.replaceOpWithNewOp<CustomIntrOp>(
-        op, rs1, adaptor.getInputBase(),
-        rewriter.getI32IntegerAttr(
-            buckyball_target::getBuckyballFunct7("SMATMUL_BIAS")));
+    emitBiasPanels(rewriter, loc, adaptor.getBiasBankId(), baseAttr.getInt(),
+                   16);
+    rewriter.eraseOp(op);
     return success();
   }
 };
