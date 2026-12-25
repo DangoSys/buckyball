@@ -39,8 +39,10 @@ git clone https://github.com/DangoSys/buckyball.git
 **2. Initialize Environment**
 ```bash
 cd buckyball
-./scripts/nix/build-all.sh
+./install.sh
 ```
+
+The installer runs the Nix build, initializes submodules and installs Berth. Model weights are downloaded separately.
 
 After the first time installation, you can enter the environment anytime by running:
 
@@ -71,8 +73,6 @@ Buckyball to download the published model into `service/models/bloom` and
 serve it with the [Berth](https://github.com/DangoSys/berth) submodule.
 
 ```bash
-git submodule update --init -- service
-./service/deploy/install.sh
 cd service/deploy
 uv run python download.py
 uv run python main.py
