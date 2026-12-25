@@ -73,8 +73,9 @@ serve it with the [Berth](https://github.com/DangoSys/berth) submodule.
 ```bash
 git submodule update --init -- service
 ./service/deploy/install.sh
-service/deploy/.venv/bin/python service/deploy/download.py
-service/deploy/.venv/bin/python service/deploy/main.py
+cd service/deploy
+uv run python download.py
+uv run python main.py
 ```
 
 Use model ID `bloom` at `http://127.0.0.1:8000/v1`.
