@@ -39,10 +39,10 @@ git clone https://github.com/DangoSys/buckyball.git
 **2. Initialize Environment**
 ```bash
 cd buckyball
-./install.sh
+./scripts/nix/build-all.sh
 ```
 
-The installer runs the Nix build, initializes submodules and installs Berth. Model weights are downloaded separately.
+Step 10 installs Berth without downloading model weights. Use `-s 10` to skip it or `-o 10` to rerun it after submodule initialization.
 
 After the first time installation, you can enter the environment anytime by running:
 

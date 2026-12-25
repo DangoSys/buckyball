@@ -25,6 +25,7 @@ usage() {
   echo "   7. verify environment"
   echo "   8. pre-commit hooks installation"
   echo "   9. register project MCP"
+  echo "  10. Berth inference environment"
   echo ""
   echo "Selected steps require earlier steps to have completed already."
   echo "Steps 2, 3 and 4 build toy on its default config to verify the base setup."
@@ -46,8 +47,8 @@ while [ "$#" -gt 0 ]; do
     -o | -s)
       option=$1
       shift
-      if [ "$#" -eq 0 ] || [[ ! "$1" =~ ^[0-9]$ ]]; then
-        echo "Error: ${option} requires a step number from 0 to 9" >&2
+      if [ "$#" -eq 0 ] || [[ ! "$1" =~ ^([0-9]|10)$ ]]; then
+        echo "Error: ${option} requires a step number from 0 to 10" >&2
         exit 2
       fi
       case "$option" in
@@ -163,6 +164,11 @@ if run_step "9"; then
   begin_step "9" "register project MCP and Skills"
   bash "${BBDIR}/.agents/mcps/scripts/install.sh"
   bash "${BBDIR}/.agents/skills/scripts/install.sh"
+fi
+
+if run_step "10"; then
+  begin_step "10" "Berth inference environment"
+  "$BBDIR/service/install.sh"
 fi
 
 begin_step "END" "Setup completed successfully!"
