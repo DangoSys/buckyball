@@ -72,3 +72,6 @@
 [submodule "thirdparty/bbbench"]
 	path = thirdparty/bbbench
 	url = https://github.com/DangoSys/bbbench.git
+[submodule "service"]
+	path = service
+	url = https://github.com/DangoSys/berth.git
