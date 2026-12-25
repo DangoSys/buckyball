@@ -63,6 +63,22 @@ bbdev verilator --run '--jobs 16 --device toy --test toy-toy-ctest-relu_i32_16x1
 bbdev bebop-verilator --run '--device toy --test toy-toy-ctest-relu_i32_16x16_test-baremetal --itrace --mtrace --pmctrace --ctrace'
 ```
 
+### Run Bloom inference with Berth
+
+[Bloom](https://github.com/DangoSys/bloom) publishes merged checkpoints to
+[Hugging Face](https://huggingface.co/DangoSys/bloom). Run these commands from
+Buckyball to download the published model into `service/models/bloom` and
+serve it with the [Berth](https://github.com/DangoSys/berth) submodule.
+
+```bash
+git submodule update --init -- service
+./service/deploy/install.sh
+service/deploy/.venv/bin/python service/deploy/download.py
+service/deploy/.venv/bin/python service/deploy/main.py
+```
+
+Use model ID `bloom` at `http://127.0.0.1:8000/v1`.
+
 ## Tutorial
 You can start to learn ball and blink from [here](https://docs.buckyball.tech/zh/%E6%95%99%E7%A8%8B/%E4%BB%80%E4%B9%88%E6%98%AFBall+%26+%E5%A6%82%E4%BD%95%E5%86%99%E4%B8%80%E4%B8%AABall)
 
